@@ -1479,6 +1479,7 @@ export default {
             <button class="cd-tab-btn" data-tab="financeiro">Financeiro</button>
             <button class="cd-tab-btn" data-tab="contatos">Contatos</button>
             <button class="cd-tab-btn" data-tab="otimizacoes">Otimizações</button>
+            <button class="cd-tab-btn" data-tab="projeto" onclick="var f=document.querySelector('#tab-projeto iframe');if(f&&!f.getAttribute('src'))f.setAttribute('src',f.dataset.src)">Projeto</button>
           </nav>
         </div>
         <div class="cd-body" id="cd-body"></div>
@@ -3886,6 +3887,10 @@ export default {
         <div class="cd-tab-panel" id="tab-otimizacoes">
           <div class="cd-card-full">${cardOtimizacoes}</div>
           <div class="cd-card-full">${cardFeedback}</div>
+        </div>
+        <!-- Aba: Projeto (tela própria em /projeto, carregada só ao abrir a aba) -->
+        <div class="cd-tab-panel" id="tab-projeto">
+          <div class="cd-card-full"><iframe data-src="/projeto/index.html?cliente=${encodeURIComponent(c.cliente_id)}" title="Projeto do cliente" style="width:100%;height:calc(100vh - 150px);border:0;display:block;border-radius:12px"></iframe></div>
         </div>
       </div>
     `;
