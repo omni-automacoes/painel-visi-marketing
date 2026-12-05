@@ -877,6 +877,18 @@ export default {
           display: flex; flex-direction: column;
         }
         .cd-drawer.open { right: 0; }
+        /* Card em tela cheia (padrão). O botão ao lado do Churn volta ao painel lateral; a escolha fica guardada neste navegador */
+        .cd-drawer { transition: right 0.35s cubic-bezier(0.4,0,0.2,1), width 0.25s ease; }
+        .cd-drawer.cd-largo { width: 100vw; min-width: 0; max-width: none; right: -100vw; box-shadow: none; }
+        .cd-drawer.cd-largo.open { right: 0; }
+        .cd-btn-expand {
+          width: 36px; height: 36px; border-radius: 10px; border: 1.5px solid var(--border-light); flex-shrink: 0;
+          background: var(--bg); color: var(--text-secondary); cursor: pointer;
+          display: inline-flex; align-items: center; justify-content: center; transition: var(--transition);
+        }
+        .cd-btn-expand:hover { border-color: var(--cyan); color: var(--cyan); }
+        .cd-btn-expand svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        [data-theme="dark"] .cd-btn-expand { background: rgba(255,255,255,0.06); }
 
         /* Header do drawer */
         .cd-drawer-header {
@@ -1461,12 +1473,12 @@ export default {
       <div class="cd-drawer" id="cd-drawer">
         <div class="cd-drawer-header" id="cd-drawer-header">
           <div class="cd-header-top">
-            <div class="cd-header-avatar" id="cd-avatar">??</div>
             <div class="cd-header-info">
               <div class="cd-drawer-title" id="cd-nome">—</div>
               <div class="cd-drawer-sub" id="cd-sub">—</div>
             </div>
             <div class="cd-header-actions">
+              <button type="button" class="cd-btn-expand" id="cd-btn-expand" title="Abrir em tela cheia" aria-label="Abrir em tela cheia" aria-pressed="false"></button>
               <button class="cd-btn-churn" id="cd-btn-churn" title="Registrar Churn">⚠ Churn</button>
               <button class="cd-btn-delete" id="cd-btn-delete" title="Excluir cliente">
                 <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
@@ -1475,11 +1487,10 @@ export default {
             </div>
           </div>
           <nav class="cd-tabs" id="cd-tabs">
-            <button class="cd-tab-btn active" data-tab="geral">Geral</button>
-            <button class="cd-tab-btn" data-tab="financeiro">Financeiro</button>
-            <button class="cd-tab-btn" data-tab="contatos">Contatos</button>
-            <button class="cd-tab-btn" data-tab="otimizacoes">Otimizações</button>
-            <button class="cd-tab-btn" data-tab="projeto" onclick="var f=document.querySelector('#tab-projeto iframe');if(f&&!f.getAttribute('src'))f.setAttribute('src',f.dataset.src)">Projeto</button>
+            <!-- Financeiro e Otimizações saíram do menu (12/2026): o Projeto cobre. Os painéis continuam no HTML do card para não quebrar os eventos já ligados. -->
+            <button class="cd-tab-btn active" data-tab="projeto" onclick="var f=document.querySelector('#tab-projeto iframe');if(f&&!f.getAttribute('src'))f.setAttribute('src',f.dataset.src)">Projeto</button>
+            <button class="cd-tab-btn" data-tab="geral">Geral</button>
+            <button class="cd-tab-btn" data-tab="contatos">Pontos de Contato</button>
           </nav>
         </div>
         <div class="cd-body" id="cd-body"></div>
@@ -2429,7 +2440,6 @@ export default {
       return `
         <div class="cliente-card${npsExpired ? ' cliente-card--nps' : ''}" data-cliente-id="${c.cliente_id}">
           <div class="card-header">
-            <div class="card-avatar" style="background:var(--cyan)">${initials(c.cliente_nome)}</div>
             <div class="card-identity">
               <div class="card-nome">${c.cliente_nome}</div>
               <div class="card-meta">${[c.segmento, c.cliente_email].filter(Boolean).join(' \u00b7') || '\u2014'}</div>
@@ -2524,7 +2534,6 @@ export default {
         <tr data-cliente-id="${c.cliente_id}">
           <td>
             <div class="cl-list-name-cell">
-              <div class="cl-list-avatar">${initials(c.cliente_nome)}</div>
               <div>
                 <div class="cl-list-name">${c.cliente_nome}</div>
                 <div class="cl-list-seg">${c.cliente_email || '—'}</div>
@@ -2921,15 +2930,39 @@ export default {
         document.getElementById(`tab-${tab}`)?.classList.add('active');
       });
     });
+
+    document.getElementById('cd-btn-expand')?.addEventListener('click', () => {
+      this._drawerLargo(!document.getElementById('cd-drawer')?.classList.contains('cd-largo'), true);
+    });
+  },
+
+  // Card em tela cheia (padrão) ou painel lateral; a escolha fica guardada neste navegador
+  _drawerLargo(largo, guardar) {
+    document.getElementById('cd-drawer')?.classList.toggle('cd-largo', !!largo);
+    const b = document.getElementById('cd-btn-expand');
+    if (b) {
+      b.title = largo ? 'Abrir como painel lateral' : 'Abrir em tela cheia';
+      b.setAttribute('aria-label', b.title);
+      b.setAttribute('aria-pressed', largo ? 'true' : 'false');
+      b.innerHTML = largo
+        ? '<svg viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>'
+        : '<svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
+    }
+    if (guardar) { try { localStorage.setItem('cd-drawer-largo', largo ? '1' : '0'); } catch (_) {} }
   },
 
   // ─── Drawer de Detalhes/Edição do Cliente ─────────────────────────────────────────────
-  async _openClientDrawer(c) {
+  // aba: abre no Projeto; depois de salvar uma edição, volta para a aba em que a pessoa estava
+  async _openClientDrawer(c, aba) {
     _clienteAtivo = c;
+    const abaIni = ['projeto', 'geral', 'contatos'].includes(aba) ? aba : 'projeto';
 
-    // Reset tabs UI to 'geral' on open
+    let largo = true;
+    try { largo = localStorage.getItem('cd-drawer-largo') !== '0'; } catch (_) {}
+    this._drawerLargo(largo, false);
+
     document.getElementById('cd-tabs')?.querySelectorAll('.cd-tab-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.tab === 'geral');
+      b.classList.toggle('active', b.dataset.tab === abaIni);
     });
 
     // Re-enable persistent buttons that might have been disabled in previous drawer operations
@@ -3080,9 +3113,6 @@ export default {
 
       <!-- Bloco de identidade -->
       <div style="display:flex;align-items:center;gap:14px;padding:14px 16px;background:var(--bg);border:1px solid var(--border-light);border-radius:12px">
-        <div style="width:56px;height:56px;border-radius:14px;flex-shrink:0;background:linear-gradient(135deg,#06B6D4,#3B82F6);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900;color:#fff;letter-spacing:-.5px">
-          ${_initials(c.cliente_nome)}
-        </div>
         <div style="flex:1;min-width:0">
           <div style="font-size:16px;font-weight:800;color:var(--black);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.cliente_nome || '—'}</div>
           ${c.segmento ? `<div style="font-size:11px;font-weight:600;color:var(--text-muted);margin-top:2px">${c.segmento}</div>` : ''}
@@ -3865,7 +3895,7 @@ export default {
       </style>
       <div id="cd-body-inner">
         <!-- Aba: Geral -->
-        <div class="cd-tab-panel active" id="tab-geral">
+        <div class="cd-tab-panel${abaIni === 'geral' ? ' active' : ''}" id="tab-geral">
           ${c.cliente_churn ? `<div class="cd-card-full">${cardChurn}</div>` : ''}
           <div class="cd-card-full">${cardIdentificacao}</div>
           <div class="cd-card-full">${cardStatus}</div>
@@ -3873,24 +3903,24 @@ export default {
           <div class="cd-card-full">${cardContexto}</div>
           <div class="cd-card-full">${cardHistorico}</div>
         </div>
-        <!-- Aba: Financeiro -->
+        <!-- Aba: Financeiro (fora do menu desde 12/2026; fica no HTML só para os eventos já ligados) -->
         <div class="cd-tab-panel" id="tab-financeiro">
           <div class="cd-card-full">${cardContrato}</div>
           <div class="cd-card-full">${cardFaturamento}</div>
         </div>
-        <!-- Aba: Contatos -->
-        <div class="cd-tab-panel" id="tab-contatos">
+        <!-- Aba: Pontos de Contato -->
+        <div class="cd-tab-panel${abaIni === 'contatos' ? ' active' : ''}" id="tab-contatos">
           <div class="cd-card-full">${cardContatos}</div>
           <div class="cd-card-full">${cardReunioes}</div>
         </div>
-        <!-- Aba: Otimizações -->
+        <!-- Aba: Otimizações (fora do menu desde 12/2026; fica no HTML só para os eventos já ligados) -->
         <div class="cd-tab-panel" id="tab-otimizacoes">
           <div class="cd-card-full">${cardOtimizacoes}</div>
           <div class="cd-card-full">${cardFeedback}</div>
         </div>
-        <!-- Aba: Projeto (tela própria em /projeto, carregada só ao abrir a aba) -->
-        <div class="cd-tab-panel" id="tab-projeto">
-          <div class="cd-card-full"><iframe data-src="/projeto/index.html?cliente=${encodeURIComponent(c.cliente_id)}" title="Projeto do cliente" style="width:100%;height:calc(100vh - 150px);border:0;display:block;border-radius:12px"></iframe></div>
+        <!-- Aba: Projeto (tela própria em /projeto; é a aba que abre primeiro) -->
+        <div class="cd-tab-panel${abaIni === 'projeto' ? ' active' : ''}" id="tab-projeto">
+          <div class="cd-card-full"><iframe ${abaIni === 'projeto' ? `src="/projeto/index.html?cliente=${encodeURIComponent(c.cliente_id)}" ` : ''}data-src="/projeto/index.html?cliente=${encodeURIComponent(c.cliente_id)}" title="Projeto do cliente" style="width:100%;height:calc(100vh - 180px);border:0;display:block;border-radius:12px"></iframe></div>
         </div>
       </div>
     `;
@@ -4040,8 +4070,8 @@ export default {
         if (idx !== -1) _todosClientes[idx] = { ..._todosClientes[idx], ...payload, ...(updated||{}) };
         Object.assign(c, payload, updated || {});
         
-        // Atualiza UI da gaveta com os novos dados
-        this._openClientDrawer(_todosClientes[idx] || c);
+        // Atualiza UI da gaveta com os novos dados (sem sair da aba em que a pessoa estava)
+        this._openClientDrawer(_todosClientes[idx] || c, document.querySelector('#cd-tabs .cd-tab-btn.active')?.dataset.tab);
       });
     });
 
