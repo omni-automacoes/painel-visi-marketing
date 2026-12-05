@@ -877,9 +877,9 @@ export default {
           display: flex; flex-direction: column;
         }
         .cd-drawer.open { right: 0; }
-        /* Card maior (botão ao lado do Churn; a escolha fica guardada neste navegador) */
+        /* Card em tela cheia (padrão). O botão ao lado do Churn volta ao painel lateral; a escolha fica guardada neste navegador */
         .cd-drawer { transition: right 0.35s cubic-bezier(0.4,0,0.2,1), width 0.25s ease; }
-        .cd-drawer.cd-largo { width: 94vw; max-width: none; right: -100vw; }
+        .cd-drawer.cd-largo { width: 100vw; min-width: 0; max-width: none; right: -100vw; box-shadow: none; }
         .cd-drawer.cd-largo.open { right: 0; }
         .cd-btn-expand {
           width: 36px; height: 36px; border-radius: 10px; border: 1.5px solid var(--border-light); flex-shrink: 0;
@@ -1473,13 +1473,12 @@ export default {
       <div class="cd-drawer" id="cd-drawer">
         <div class="cd-drawer-header" id="cd-drawer-header">
           <div class="cd-header-top">
-            <div class="cd-header-avatar" id="cd-avatar">??</div>
             <div class="cd-header-info">
               <div class="cd-drawer-title" id="cd-nome">—</div>
               <div class="cd-drawer-sub" id="cd-sub">—</div>
             </div>
             <div class="cd-header-actions">
-              <button type="button" class="cd-btn-expand" id="cd-btn-expand" title="Abrir maior" aria-label="Abrir maior" aria-pressed="false"></button>
+              <button type="button" class="cd-btn-expand" id="cd-btn-expand" title="Abrir em tela cheia" aria-label="Abrir em tela cheia" aria-pressed="false"></button>
               <button class="cd-btn-churn" id="cd-btn-churn" title="Registrar Churn">⚠ Churn</button>
               <button class="cd-btn-delete" id="cd-btn-delete" title="Excluir cliente">
                 <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
@@ -2441,7 +2440,6 @@ export default {
       return `
         <div class="cliente-card${npsExpired ? ' cliente-card--nps' : ''}" data-cliente-id="${c.cliente_id}">
           <div class="card-header">
-            <div class="card-avatar" style="background:var(--cyan)">${initials(c.cliente_nome)}</div>
             <div class="card-identity">
               <div class="card-nome">${c.cliente_nome}</div>
               <div class="card-meta">${[c.segmento, c.cliente_email].filter(Boolean).join(' \u00b7') || '\u2014'}</div>
@@ -2536,7 +2534,6 @@ export default {
         <tr data-cliente-id="${c.cliente_id}">
           <td>
             <div class="cl-list-name-cell">
-              <div class="cl-list-avatar">${initials(c.cliente_nome)}</div>
               <div>
                 <div class="cl-list-name">${c.cliente_nome}</div>
                 <div class="cl-list-seg">${c.cliente_email || '—'}</div>
@@ -2939,12 +2936,12 @@ export default {
     });
   },
 
-  // Card maior ou normal; a escolha fica guardada neste navegador
+  // Card em tela cheia (padrão) ou painel lateral; a escolha fica guardada neste navegador
   _drawerLargo(largo, guardar) {
     document.getElementById('cd-drawer')?.classList.toggle('cd-largo', !!largo);
     const b = document.getElementById('cd-btn-expand');
     if (b) {
-      b.title = largo ? 'Voltar ao tamanho normal' : 'Abrir maior';
+      b.title = largo ? 'Abrir como painel lateral' : 'Abrir em tela cheia';
       b.setAttribute('aria-label', b.title);
       b.setAttribute('aria-pressed', largo ? 'true' : 'false');
       b.innerHTML = largo
@@ -2960,8 +2957,8 @@ export default {
     _clienteAtivo = c;
     const abaIni = ['projeto', 'geral', 'contatos'].includes(aba) ? aba : 'projeto';
 
-    let largo = false;
-    try { largo = localStorage.getItem('cd-drawer-largo') === '1'; } catch (_) {}
+    let largo = true;
+    try { largo = localStorage.getItem('cd-drawer-largo') !== '0'; } catch (_) {}
     this._drawerLargo(largo, false);
 
     document.getElementById('cd-tabs')?.querySelectorAll('.cd-tab-btn').forEach(b => {
@@ -3116,9 +3113,6 @@ export default {
 
       <!-- Bloco de identidade -->
       <div style="display:flex;align-items:center;gap:14px;padding:14px 16px;background:var(--bg);border:1px solid var(--border-light);border-radius:12px">
-        <div style="width:56px;height:56px;border-radius:14px;flex-shrink:0;background:linear-gradient(135deg,#06B6D4,#3B82F6);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900;color:#fff;letter-spacing:-.5px">
-          ${_initials(c.cliente_nome)}
-        </div>
         <div style="flex:1;min-width:0">
           <div style="font-size:16px;font-weight:800;color:var(--black);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.cliente_nome || '—'}</div>
           ${c.segmento ? `<div style="font-size:11px;font-weight:600;color:var(--text-muted);margin-top:2px">${c.segmento}</div>` : ''}
@@ -3926,7 +3920,7 @@ export default {
         </div>
         <!-- Aba: Projeto (tela própria em /projeto; é a aba que abre primeiro) -->
         <div class="cd-tab-panel${abaIni === 'projeto' ? ' active' : ''}" id="tab-projeto">
-          <div class="cd-card-full"><iframe ${abaIni === 'projeto' ? `src="/projeto/index.html?cliente=${encodeURIComponent(c.cliente_id)}" ` : ''}data-src="/projeto/index.html?cliente=${encodeURIComponent(c.cliente_id)}" title="Projeto do cliente" style="width:100%;height:calc(100vh - 150px);border:0;display:block;border-radius:12px"></iframe></div>
+          <div class="cd-card-full"><iframe ${abaIni === 'projeto' ? `src="/projeto/index.html?cliente=${encodeURIComponent(c.cliente_id)}" ` : ''}data-src="/projeto/index.html?cliente=${encodeURIComponent(c.cliente_id)}" title="Projeto do cliente" style="width:100%;height:calc(100vh - 180px);border:0;display:block;border-radius:12px"></iframe></div>
         </div>
       </div>
     `;
