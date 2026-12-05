@@ -533,6 +533,7 @@ const MES_L=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agos
 const HOJE=new Date();
 const YM_HOJE=HOJE.getFullYear()+'-'+pad(HOJE.getMonth()+1);
 const DIA=HOJE.getDate();
+const AUD_VELHO_MS=24*3600e3;
 const DIAS_MES=new Date(HOJE.getFullYear(),HOJE.getMonth()+1,0).getDate();
 function ymAdd(ym,n){let[y,m]=ym.split('-').map(Number);m+=n;y+=Math.floor((m-1)/12);m=((m-1)%12+12)%12+1;return y+'-'+pad(m);}
 function ymDiff(a,b){const[ya,ma]=a.split('-').map(Number),[yb,mb]=b.split('-').map(Number);return (yb-ya)*12+(mb-ma);}
@@ -929,7 +930,9 @@ async function lerAuditor(p){
     .gte('mes',dataDeYm(p.inicio)).lte('mes',dataDeYm(ymAdd(p.inicio,MESES_PROJ-1)));
   if(error){CTX.auditor={estado:'erro',rows:[]};return;}
   const rows=data||[];
-  CTX.auditor={estado:rows.length?'ok':'vazio',rows,atualizadoEm:rows.reduce((a,r)=>String(r.atualizado_em||'')>a?String(r.atualizado_em):a,'')};
+  const em=rows.reduce((a,r)=>String(r.atualizado_em||'')>a?String(r.atualizado_em):a,''),t=new Date(em).getTime();
+  /* o espelho roda às 7h e às 19h: mais de um dia sem gravar quer dizer que pelo menos duas rodadas falharam (ou o cliente saiu do Auditor) */
+  CTX.auditor={estado:rows.length?'ok':'vazio',rows,atualizadoEm:em,velho:rows.length>0&&!isNaN(t)&&Date.now()-t>AUD_VELHO_MS};
 }
 function montarMeses(p){
   Object.values(p.meses).forEach(d=>{d.auto={};});
@@ -1049,12 +1052,15 @@ function renderFontes(p){
   else if(P.estado==='cache')it.push(dot('atencao')+'Dash fora do ar: mostrando a leitura de '+quando(P.lidoEm));
   else it.push(dot('critico')+'Não deu para ler o Dash');
   if(!p.auditorCliente)it.push(dot('neutro')+'Auditor: não ligado');
+  else if(A.estado==='ok'&&A.velho)it.push(dot('atencao')+'Auditor parado: última atualização '+quando(A.atualizadoEm));
   else if(A.estado==='ok')it.push(dot('ok')+'Auditor atualizado '+quando(A.atualizadoEm));
   else if(A.estado==='vazio')it.push(dot('atencao')+'Auditor ligado, ainda sem dados');
   else it.push(dot('critico')+'Não deu para ler o Auditor');
   if(p.atualizadoEm)it.push('Projeto salvo '+quando(p.atualizadoEm)+(CTX.usuarios[p.atualizadoPor]?' por '+esc(String(CTX.usuarios[p.atualizadoPor]).split(' ')[0]):''));
-  box.innerHTML=it.map(x=>'<span>'+x+'</span>').join('')+
-    (P.estado==='cache'||P.estado==='erro'?'<div class="aviso" style="flex-basis:100%;margin:6px 0 0">'+(P.estado==='cache'?'A leitura do faturamento no Dash falhou agora. Os números abaixo são da última leitura, '+quando(P.lidoEm)+'.':'A leitura do faturamento no Dash falhou e não há leitura anterior neste navegador. O faturamento aparece como não informado, não como zero.')+'</div>':'');
+  const av=[];
+  if(P.estado==='cache'||P.estado==='erro')av.push(P.estado==='cache'?'A leitura do faturamento no Dash falhou agora. Os números abaixo são da última leitura, '+quando(P.lidoEm)+'.':'A leitura do faturamento no Dash falhou e não há leitura anterior neste navegador. O faturamento aparece como não informado, não como zero.');
+  if(p.auditorCliente&&A.estado==='ok'&&A.velho)av.push('O Auditor está há mais de um dia sem atualizar este cliente (última atualização '+quando(A.atualizadoEm)+'). Os números de atendimento abaixo são dessa leitura. O espelho roda às 7h e às 19h; se ele estiver rodando, confira se o cliente continua ativo no Auditor.');
+  box.innerHTML=it.map(x=>'<span>'+x+'</span>').join('')+av.map(t=>'<div class="aviso" style="flex-basis:100%;margin:6px 0 0">'+t+'</div>').join('');
 }
 
 /* ---------- cards do topo ---------- */
@@ -1307,7 +1313,8 @@ function difHTML(p,i,c){
 /* Auditor comercial: tempo de resposta com evolução, leads respondidos e o que a IA apontou */
 function audHTML(p,i,c){
   const temAlgum=Object.values(p.meses).some(m=>m&&m.aud);
-  const head='<div class="sec-h"><h2>Atendimento</h2><span class="aux">'+(CTX.auditor.estado==='ok'?'Auditor comercial · atualizado '+quando(CTX.auditor.atualizadoEm):'Auditor comercial')+'</span></div>';
+  const A=CTX.auditor;
+  const head='<div class="sec-h"><h2>Atendimento</h2><span class="aux"'+(A.estado==='ok'&&A.velho?' style="color:var(--warn)"':'')+'>'+(A.estado==='ok'?(A.velho?'Auditor comercial · parado, última atualização ':'Auditor comercial · atualizado ')+quando(A.atualizadoEm):'Auditor comercial')+'</span></div>';
   if(!temAlgum)return head+'<section class="card empty"><h3>'+(p.auditorCliente?'O Auditor ainda não trouxe dados deste cliente':'Projeto ainda não ligado ao Auditor')+'</h3><p>'+(p.auditorCliente?'O espelho do Auditor roda a cada 12 horas. Quando rodar, aparecem aqui o tempo de resposta, os leads sem resposta e as objeções da semana.':'Escolha o cliente do Auditor em Projeto e meta para ver o tempo de resposta, os leads sem resposta e as objeções da semana.')+'</p></section>';
   return head+'<section class="duo" style="margin-top:0">'+tempoHTML(p,i,c)+apontouHTML(p,i)+'</section>';
 }
