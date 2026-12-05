@@ -410,6 +410,19 @@ legend{padding:0 6px;font-weight:700;font-size:13.5px}
 .pv-n{font-size:14px;font-weight:800;text-align:right}
 .pv-kv{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:8px 0;border-top:1px solid var(--line2)}
 .pv-kv span:last-child{font-weight:700;font-variant-numeric:tabular-nums}
+.pv-sec{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:16px 0 6px}
+.pv-cli{margin:14px 0 4px;padding:12px 14px;border-radius:14px;background:var(--accent-soft);font-size:13px;line-height:1.55}
+.pv-cli b{color:var(--text)}
+.pv-cmp{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 14px;font-size:12.5px;align-items:baseline}
+.pv-cmp .h{color:var(--muted);font-size:11.5px}
+.pv-cmp span:nth-child(3n),.pv-cmp span:nth-child(3n+2){text-align:right;font-variant-numeric:tabular-nums}
+.pv-cmp .w{color:var(--warn);font-weight:700}
+.cfg-tab{margin:16px 0 0}
+.cfg-tab table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.cfg-tab th{font-size:11.5px;font-weight:700;color:var(--muted);text-align:right;padding:6px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
+.cfg-tab td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.cfg-tab th:first-child,.cfg-tab td:first-child{text-align:left}
+.cfg-tab td small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
 .mgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 .mgrp{margin-bottom:16px}
 .mgrp h4{font-size:12px;font-weight:700;color:var(--text2);margin-bottom:8px}
@@ -592,7 +605,8 @@ const FASE_DESC_E={diag:'Levantar os números, auditar o site e traçar a meta.'
 function ecom(p){return !!p&&p.tipo==='ecommerce';}
 function entregasDe(p,key){return ((ecom(p)?ENTREGAS_E:ENTREGAS)[key])||[];}
 function faseDesc(p,k){return ecom(p)?FASE_DESC_E[FASES[k].key]:FASES[k].desc;}
-const PESOS=[0.2,0.55,1];
+/* a meta sobe em linha reta do ponto de partida até a meta do mês 3 (ex.: 100 → 120, 140, 160) */
+const PESOS=[1/3,2/3,1];
 const TIPOS={marco:{n:'Marco',c:'#22c3ee'},acao:{n:'Ação',c:'#60a5fa'},cliente:{n:'Cliente',c:'#2dd4bf'},teste:{n:'Teste',c:'#a78bfa'},problema:{n:'Problema',c:'#f87171'},decisao:{n:'Decisão',c:'#fbbf24'}};
 const PRESETS={
  auditor:{n:'Funil do Auditor (WhatsApp)',funil:['Leads','Respondidos','Agendados','Fechados'],conv:[.85,.40,.35]},
@@ -641,14 +655,43 @@ function metaAuto(p,i){
   return p.meta.fat+(meta6(p)-p.meta.fat)*((i-2)/3);
 }
 function metaPlanejada(p,i){const o=p.metaMes&&p.metaMes[ymAdd(p.inicio,i)];return o>0?o:metaAuto(p,i);}
-function necessarios(p,M){
-  const T=ticketAlvo(p);if(!M||!T)return null;
-  const L=p.funil.length,et=new Array(L);et[L-1]=M/T;
-  for(let k=L-2;k>=0;k--)et[k]=et[k+1]/convAlvo(p,k);
-  /* leads: mídia = leads × CPL alvo; e-commerce: mídia = meta ÷ ROAS alvo */
-  const inv=ecom(p)?(p.meta.roas>0?M/p.meta.roas:null):(p.meta.cpl>0?et[0]*p.meta.cpl:null);
-  return {fat:M,ticket:T,vendas:et[L-1],etapas:et,leads:et[0],inv,cpl:p.meta.cpl||null,roas:inv?M/inv:null,cac:inv?inv/et[L-1]:null,conv:et[L-1]/et[0]};
+/* plano do mês: meta = o que já entra (ponto de partida) + recompra dos clientes novos dos meses anteriores + vendas novas.
+   Só as vendas novas que vêm da mídia passam pelo funil e pedem leads e mídia; o resto (indicação, orgânico, loja) não pede mídia. */
+function recompraCfg(p){const pc=num(p.meta.recPct),n=num(p.meta.recVezes);return pc>0&&n>1?{pct:Math.min(pc,100)/100,n:Math.min(n,52)}:null;}
+/* quem volta compra a cada 12/N meses depois da 1ª compra (N = compras no ano, contando a 1ª): 3 por ano → volta 4 e 8 meses depois */
+function voltasNoMes(n,d){let k=0;for(let m=1;m<n-1e-9;m++)if(Math.round(m*12/n)===d)k++;return k;}
+function voltasNoAno(n){let k=0;for(let m=1;m<n-1e-9;m++)k++;return k;}
+function midiaFrac(p){const s=num(p.meta.midiaPct);return s>0?Math.min(s,100)/100:1;}
+/* custo de cada cliente novo da mídia: leads → CPL ÷ conversão; e-commerce → ticket ÷ ROAS */
+function custoClienteNovo(p){const T=ticketAlvo(p);return ecom(p)?(p.meta.roas>0&&T?T/p.meta.roas:null):(p.meta.cpl>0?p.meta.cpl/convTotalAlvo(p):null);}
+function planoSerie(p){
+  const T=ticketAlvo(p),E=ecom(p),L=p.funil.length,rc=recompraCfg(p),s=midiaFrac(p),cT=convTotalAlvo(p),cac=custoClienteNovo(p);
+  const pos=v=>num(v)>0?num(v):0,B=pos(p.baseline.fat),bL=E?0:pos(p.baseline.leads),bI=pos(p.baseline.inv),bV=pos(p.baseline.vendas)||(T?B/T:0);
+  const out=[],novos=[];
+  for(let i=0;i<MESES_PROJ;i++){
+    const M=metaPlanejada(p,i);
+    if(!M||!T){out.push(null);novos.push(0);continue;}
+    let rec=0;
+    if(rc)for(let j=0;j<i;j++){const v=voltasNoMes(rc.n,i-j);if(v)rec+=novos[j]*rc.pct*v*T;}
+    const novas=Math.max(0,M-B-rec),nm=novas*s;novos.push(novas/T);
+    /* funil das vendas novas da mídia, de trás para frente pela conversão alvo */
+    const etM=new Array(L);etM[L-1]=nm/T;for(let k=L-2;k>=0;k--)etM[k]=etM[k+1]/convAlvo(p,k);
+    let et=etM,leads,vendas,invNova;
+    if(E){
+      /* e-commerce: o funil do site é o total (sessões × conversão × ticket = faturamento); a mídia nova é a venda nova da mídia ÷ ROAS alvo */
+      et=new Array(L);et[L-1]=M/T;for(let k=L-2;k>=0;k--)et[k]=et[k+1]/convAlvo(p,k);
+      leads=et[0];vendas=et[L-1];invNova=p.meta.roas>0?nm/p.meta.roas:null;
+    } else {
+      /* leads: os leads de hoje continuam e somam com os novos; mídia nova = leads novos × CPL alvo */
+      leads=bL+etM[0];vendas=bV+(rec+novas)/T;invNova=p.meta.cpl>0?etM[0]*p.meta.cpl:null;
+    }
+    const inv=invNova!=null?bI+invNova:null;
+    out.push({i,fat:M,base:B,rec,novas,novos:novas/T,novasMidia:nm,vendasMidia:nm/T,outras:novas-nm,fora:M-nm,sobra:Math.max(0,B+rec-M),
+      ticket:T,etapas:et,leads,leadsMidia:etM[0],baseLeads:bL,vendas,invNova,inv,baseInv:bI,cpl:p.meta.cpl||null,roas:inv>0?M/inv:null,cac,conv:cT});
+  }
+  return out;
 }
+function plano(p,i){if(i==null)return null;const s=planoSerie(p);return i>=0&&i<s.length?s[i]:null;}
 function dadosMes(p,i){return p.meses[ymAdd(p.inicio,i)]||null;}
 function temDados(d){return !!d&&(num(d.fat)!=null||(d.f&&num(d.f[0])!=null));}
 function calc(p,i){
@@ -695,12 +738,25 @@ function mesFoco(p){
 /* diferença para a meta: faturamento = leads × conversões × ticket; cada fator recebe sua parte em R$ */
 function decompor(p,i,c){
   const M=metaPlanejada(p,i);if(!M||!c||c.fatProj==null)return null;
-  const nec=necessarios(p,M);if(!nec)return null;
+  const nec=plano(p,i);if(!nec)return null;
   const R=c.fatProj,steps=etapas(p,c);
   if(!(c.leads>0)||!(c.vendas>0)||!(R>0)||steps.some(s=>!(s.real>0)))return {erro:true,R,M,gap:R-M,etapa:steps.find(s=>!(s.real>0))};
-  const w=logmean(R,M),L=c.leads/c.frac,t=c.fat/c.vendas;
-  const passos=steps.map(s=>({nome:s.de+' → '+s.para,ef:w*Math.log(s.real/s.alvo)}));
-  return {R,M,gap:R-M,midia:w*Math.log(L/nec.leads),comercial:passos.reduce((a,b)=>a+b.ef,0),oferta:w*Math.log(t/nec.ticket),passos};
+  if(ecom(p)||!(nec.fora>0.5)){
+    /* e-commerce (o funil do site é o total) ou projeto sem ponto de partida, recompra e outras origens: tudo passa pelo funil */
+    const w=logmean(R,M),L=c.leads/c.frac,t=c.fat/c.vendas;
+    const passos=steps.map(s=>({nome:s.de+' → '+s.para,ef:w*Math.log(s.real/s.alvo)}));
+    return {R,M,gap:R-M,midia:w*Math.log(L/nec.leads),comercial:passos.reduce((a,b)=>a+b.ef,0),oferta:w*Math.log(t/nec.ticket),passos};
+  }
+  /* leads com ponto de partida: só os leads novos (acima dos de hoje) passam pelo funil, no ticket alvo.
+     O resto do faturamento (o que já entrava, a recompra, outras origens e a diferença de ticket) fica na parte Base. */
+  const Ln=c.leads/c.frac-nec.baseLeads,cv=c.vendas/c.leads,NM=nec.novasMidia,Fe=Ln>0?Ln*cv*nec.ticket:0;
+  let passos=steps.map(s=>({nome:s.de+' → '+s.para,ef:0})),midia=Fe-NM,comercial=0;
+  if(Ln>0&&NM>0){
+    const w=logmean(Fe,NM);
+    passos=steps.map(s=>({nome:s.de+' → '+s.para,ef:w*Math.log(s.real/s.alvo)}));
+    midia=w*Math.log(Ln/nec.leadsMidia);comercial=passos.reduce((a,b)=>a+b.ef,0);
+  }
+  return {R,M,gap:R-M,midia,comercial,base:R-Fe-nec.fora,Fe,Ln,cv,passos,comBase:true};
 }
 /* Auditor: tempo médio da 1ª resposta contado só no horário comercial (seg a sex, 8h às 18h, sem 12h às 13h),
    leads sem resposta e o feedback semanal da IA. O número digitado na tela vale por cima do Auditor. */
@@ -730,11 +786,13 @@ const PARAM_DEF=[
    ['x_atend','Atendimento (1ª etapa do funil), mínimo','% do alvo da etapa','1ª etapa do funil (sessão → carrinho), mínimo','% do alvo da etapa'],
    ['x_fat','Faturamento, mínimo','% da meta do mês']]}
 ];
-function roasMin(p,x){return p.meta.roas>0?p.meta.roas*Math.max(0,1-x/100):null;}
+/* ROAS do plano do mês (faturamento ÷ mídia total); sem plano, o ROAS alvo */
+function roasPlano(p,nec){return nec&&nec.roas>0?nec.roas:(p.meta.roas>0?p.meta.roas:null);}
+function roasMin(r,x){return r>0?r*Math.max(0,1-x/100):null;}
 function prm(){return Object.assign({},PARAM_PADRAO,(DB&&DB.parametros)||{});}
 function criterios(p){
   const P=prm(),fk=p.faseAtual,E=ecom(p),V=VOC(p);
-  const li=ultimoComDados(p),c=li!=null?calc(p,li):null,M=li!=null?metaPlanejada(p,li):null,nec=M?necessarios(p,M):null,fr=c?c.frac:1;
+  const li=ultimoComDados(p),c=li!=null?calc(p,li):null,M=li!=null?metaPlanejada(p,li):null,nec=M?plano(p,li):null,fr=c?c.frac:1;
   const steps=c?etapas(p,c).filter(s=>s.ratio!=null):[];
   /* cada item: t = parâmetro, v = hoje, a = alvo, m = mínimo para avançar (já calculado, sem conta para o gestor) */
   const ef=entregasFase(p),ent={t:'Entregas da fase',v:ef.feitas+' de '+ef.total,a:ef.total+' entregas',m:'todas',ok:ef.feitas===ef.total};
@@ -742,8 +800,8 @@ function criterios(p){
   const ah=c&&c.parcial?' até hoje':'';
   const itCpl=x=>{const m=p.meta.cpl>0?p.meta.cpl*(1+x/100):null;
     return {t:'Custo por lead',v:c&&c.cpl!=null?brl2(c.cpl):'—',a:p.meta.cpl>0?brl2(p.meta.cpl):'defina o alvo',m:m?'até '+brl2(m):'—',ok:!!(m&&c&&c.cpl!=null&&c.cpl<=m)};};
-  const itRoas=x=>{const m=roasMin(p,x);
-    return {t:'ROAS',v:c&&c.roas!=null?x1(c.roas):'—',a:p.meta.roas>0?x1(p.meta.roas):'defina o alvo',m:m?'a partir de '+x1(m):'—',ok:!!(m&&c&&c.roas!=null&&c.roas>=m-1e-9)};};
+  const rp=roasPlano(p,nec),itRoas=x=>{const m=roasMin(rp,x);
+    return {t:'ROAS',v:c&&c.roas!=null?x1(c.roas):'—',a:rp?x1(rp):'defina o alvo',m:m?'a partir de '+x1(m):'—',ok:!!(m&&c&&c.roas!=null&&c.roas>=m-1e-9)};};
   const itMid=x=>E?itRoas(x):itCpl(x);
   const itFat=x=>{const m=M?M*x/100:null;
     return {t:'Faturamento',v:c&&c.fatProj!=null?brlC(c.fatProj)+(c.parcial?' no ritmo':''):'—',a:M?brlC(M):'defina a meta',m:m?'a partir de '+brlC(m):'—',ok:!!(m&&c&&c.fatProj!=null&&c.fatProj>=m)};};
@@ -780,7 +838,7 @@ function criterios(p){
 function orientacoes(p,i){
   const out=[],ih=idxHoje(p),n=nMeses(p),fi=faseIdxDoMes(p,i),ym=ymAdd(p.inicio,i),E=ecom(p),V=VOC(p);
   const add=(nivel,area,titulo,texto,acao)=>out.push({nivel,area,titulo,texto,acao:acao||''});
-  const c=calc(p,i),M=metaPlanejada(p,i),nec=M?necessarios(p,M):null;
+  const c=calc(p,i),M=metaPlanejada(p,i),nec=M?plano(p,i):null;
   if(!temMeta(p))add('atencao','Meta','Meta ainda não definida','Sem ela, a trilha não tem plano.','Definir em Projeto e meta.');
   if(i>ih)return out;
   if(!c){
@@ -796,18 +854,18 @@ function orientacoes(p,i){
     }
     if(nec&&E){
       /* e-commerce: a mídia é lida pelo ROAS; sessões só entram quando lançadas */
-      const fr=c.frac,expa=FASES[fi].key==='expa',ra=p.meta.roas>0?p.meta.roas:null;let midiaRuim=false;
+      const fr=c.frac,expa=FASES[fi].key==='expa',ra=roasPlano(p,nec);let midiaRuim=false;
       if(c.roas!=null&&ra){
         const r=c.roas/ra;
-        if(r<0.87){midiaRuim=true;add(r<0.74?'critico':'atencao','Mídia','ROAS '+pct(1-r,0)+' abaixo do alvo',x1(c.roas)+' contra '+x1(ra)+'.','Revisar criativos, públicos, catálogo e oferta antes de subir verba.');}
-        else if(r<0.95){midiaRuim=true;if(expa)add('atencao','Mídia','ROAS caindo com a escala',x1(c.roas)+', '+pct(1-r,0)+' abaixo do alvo.','Segurar o próximo aumento de verba.');}
+        if(r<0.87){midiaRuim=true;add(r<0.74?'critico':'atencao','Mídia','ROAS '+pct(1-r,0)+' abaixo do plano',x1(c.roas)+' contra '+x1(ra)+' do plano.','Revisar criativos, públicos, catálogo e oferta antes de subir verba.');}
+        else if(r<0.95){midiaRuim=true;if(expa)add('atencao','Mídia','ROAS caindo com a escala',x1(c.roas)+', '+pct(1-r,0)+' abaixo do plano.','Segurar o próximo aumento de verba.');}
       }
       if(c.leads!=null&&c.leads<nec.leads*fr*0.85){
         midiaRuim=true;
         add('atencao','Mídia','Sessões abaixo do plano',int(c.leads)+' contra '+int(nec.leads*fr)+' previstas.',c.roas!=null&&ra&&c.roas>=ra*0.95?'O ROAS está saudável: dá para subir a verba.':'Melhorar o ROAS antes de subir verba.');
       }
       if(!midiaRuim&&c.roas!=null&&ra&&(c.leads==null||c.leads>=nec.leads*fr*0.95))
-        add('ok','Mídia','Mídia entregando o plano','ROAS '+x1(c.roas)+' (alvo '+x1(ra)+')'+(c.leads!=null?', '+int(c.leads)+' sessões (plano '+int(nec.leads*fr)+')':'')+'.',comercialRuim?'O problema não está na mídia, está no site.':'');
+        add('ok','Mídia','Mídia entregando o plano','ROAS '+x1(c.roas)+' (plano '+x1(ra)+')'+(c.leads!=null?', '+int(c.leads)+' sessões (plano '+int(nec.leads*fr)+')':'')+'.',comercialRuim?'O problema não está na mídia, está no site.':'');
     }
     if(nec&&!E){
       const fr=c.frac,expa=FASES[fi].key==='expa';let midiaRuim=false;
@@ -891,17 +949,23 @@ function erroMsg(e){
 
 function deLinha(r){
   const conv=(Array.isArray(r.conv_alvo)?r.conv_alvo:[]).map(num),tipo=r.tipo==='ecommerce'?'ecommerce':'leads';
+  const pc=v=>num(v)!=null?Math.round(num(v)*1000)/10:null; /* banco guarda 0,30; a tela mostra 30 */
   return {id:r.id,tipo,cliente:CTX.cliente.cliente_nome||'',segmento:CTX.cliente.segmento||'',gestor:r.gestor||'',
     inicio:ymDeData(r.inicio),estendido:!!r.estendido,faseAtual:r.fase_atual||'diag',
     funil:Array.isArray(r.funil)&&r.funil.length>=2?r.funil.map(String):presetPadrao(tipo).funil.slice(),
     baseline:{fat:num(r.base_faturamento),vendas:num(r.base_vendas),leads:num(r.base_leads),inv:num(r.base_investimento)},
-    meta:{fat:num(r.meta_faturamento_m3),fat6:num(r.meta_faturamento_m6),ticket:num(r.ticket_alvo),cpl:num(r.cpl_alvo),roas:num(r.roas_alvo),tResp:num(r.tempo_resposta_alvo_min)||15,conv},
+    meta:{fat:num(r.meta_faturamento_m3),fat6:num(r.meta_faturamento_m6),ticket:num(r.ticket_alvo),cpl:num(r.cpl_alvo),roas:num(r.roas_alvo),tResp:num(r.tempo_resposta_alvo_min)||15,conv,
+      recPct:pc(r.recompra_pct),recVezes:num(r.recompra_vezes_ano),midiaPct:pc(r.vendas_midia_pct)},
     adAccount:r.ad_accounts_id||'',auditorCliente:r.auditor_cliente||'',
     metaMes:{},entregas:Object.assign({},r.entregas||{}),meses:{},atualizadoEm:r.atualizado_em,atualizadoPor:r.atualizado_por};
 }
 function paraLinha(p){
   const n=v=>v==null||v===''||isNaN(+v)?null:+v,pos=v=>n(v)>0?n(v):null,ii=v=>n(v)!=null?Math.round(n(v)):null;
-  return {cliente_id:+CLIENTE_ID,tipo:ecom(p)?'ecommerce':'leads',roas_alvo:pos(p.meta.roas),gestor:String(p.gestor||'').trim()||null,inicio:dataDeYm(p.inicio),estendido:!!p.estendido,fase_atual:p.faseAtual,
+  return {cliente_id:+CLIENTE_ID,tipo:ecom(p)?'ecommerce':'leads',roas_alvo:pos(p.meta.roas),
+    recompra_pct:n(p.meta.recPct)!=null?Math.round(clamp(n(p.meta.recPct),0,100)*100)/10000:null,
+    recompra_vezes_ano:n(p.meta.recVezes)>=1?clamp(n(p.meta.recVezes),1,52):null,
+    vendas_midia_pct:n(p.meta.midiaPct)>0?Math.round(clamp(n(p.meta.midiaPct),1,100)*100)/10000:null,
+    gestor:String(p.gestor||'').trim()||null,inicio:dataDeYm(p.inicio),estendido:!!p.estendido,fase_atual:p.faseAtual,
     base_faturamento:n(p.baseline.fat),base_vendas:ii(p.baseline.vendas),base_leads:ii(p.baseline.leads),base_investimento:n(p.baseline.inv),
     meta_faturamento_m3:pos(p.meta.fat),meta_faturamento_m6:pos(p.meta.fat6),ticket_alvo:pos(p.meta.ticket),cpl_alvo:pos(p.meta.cpl),
     tempo_resposta_alvo_min:Math.round(clamp(n(p.meta.tResp)||15,1,1440)),
@@ -915,7 +979,7 @@ async function carregarTudo(){
   CTX.userId=ses.session.user.id;
   if(!CLIENTE_ID)throw {tipo:'cliente'};
   const [cli,pr,par,us,contas,audN]=await Promise.all([
-    supabase.from('clientes').select('cliente_id,cliente_nome,segmento').eq('cliente_id',CLIENTE_ID).maybeSingle(),
+    supabase.from('clientes').select('cliente_id,cliente_nome,segmento,user_id').eq('cliente_id',CLIENTE_ID).maybeSingle(),
     supabase.from('projeto_projetos').select('*').eq('cliente_id',CLIENTE_ID).maybeSingle(),
     supabase.from('projeto_parametros').select('chave,valor'),
     supabase.from('usuarios').select('user_id,user_nome'),
@@ -1053,10 +1117,12 @@ async function anotar(p,i,r){
 }
 function falhou(e){toast('Não foi possível salvar: '+erroMsg(e));}
 
+/* gestor de tráfego: começa com o responsável pelo cliente no painel; dá para trocar */
+function responsavel(){return (CTX.cliente&&CTX.usuarios[CTX.cliente.user_id])||'';}
 function novoProjeto(){
   const pr=presetPadrao('leads');
-  return {id:null,tipo:'leads',cliente:CTX.cliente?CTX.cliente.cliente_nome||'':'',segmento:CTX.cliente?CTX.cliente.segmento||'':'',gestor:'',inicio:ymAdd(YM_HOJE,1),estendido:false,faseAtual:'diag',funil:pr.funil.slice(),
-    baseline:{fat:null,vendas:null,leads:null,inv:null},meta:{fat:null,fat6:null,ticket:null,cpl:null,roas:null,tResp:15,conv:pr.conv.slice()},
+  return {id:null,tipo:'leads',cliente:CTX.cliente?CTX.cliente.cliente_nome||'':'',segmento:CTX.cliente?CTX.cliente.segmento||'':'',gestor:responsavel(),inicio:ymAdd(YM_HOJE,1),estendido:false,faseAtual:'diag',funil:pr.funil.slice(),
+    baseline:{fat:null,vendas:null,leads:null,inv:null},meta:{fat:null,fat6:null,ticket:null,cpl:null,roas:null,tResp:15,conv:pr.conv.slice(),recPct:null,recVezes:null,midiaPct:null},
     adAccount:'',auditorCliente:'',metaMes:{},entregas:{},meses:{}};
 }
 
@@ -1239,13 +1305,13 @@ function gauge(r){
 }
 function mesHTML(p,i){
   const n=nMeses(p),ym=ymAdd(p.inicio,i),fi=faseIdxDoMes(p,i),st=statusMes(p,i),ih=idxHoje(p),c=i<=ih?calc(p,i):null;
-  const M=metaPlanejada(p,i),nec=M?necessarios(p,M):null;
+  const M=metaPlanejada(p,i),nec=M?plano(p,i):null;
   const g='';
   let h='<div class="mh"><div class="mh-t"><div class="navm"><button type="button" class="ib" data-act="prev" aria-label="Mês anterior"'+(i<=0?' disabled':'')+'>'+ic('left')+'</button><button type="button" class="ib" data-act="next" aria-label="Próximo mês"'+(i>=n-1?' disabled':'')+'>'+ic('right')+'</button></div>'+
     '<div><h2>Mês '+(i+1)+' · '+ymLongo(ym)+'</h2><div class="sub">'+FASES[fi].nome+(c&&c.parcial?' · parcial até o dia '+DIA:i>ih?' · previsto':'')+'</div></div></div>'+
     g+'<span class="grow"></span>'+(i<=ih?'<button type="button" class="btn so-gestor" data-act="lancar">'+ic('edit')+(c?'Editar números':'Lançar números')+'</button>':'')+'</div>';
   if(i>ih){
-    h+='<section class="card empty"><h3>Plano do mês '+(i+1)+'</h3><p>O que a meta pede, calculado pelo funil.</p>'+(nec?needChips(p,nec,1):'<p>Defina a meta para ver o plano.</p>')+'</section>';
+    h+='<section class="card empty"><h3>Plano do mês '+(i+1)+'</h3><p>'+(nec&&(nec.base>0||nec.rec>0)?'O que a meta pede: o que já entra, a recompra e as vendas novas pelo funil.':'O que a meta pede, calculado pelo funil.')+'</p>'+(nec?needChips(p,nec,1):'<p>Defina a meta para ver o plano.</p>')+'</section>';
   } else if(!c){
     h+='<section class="card empty"><h3>Sem números de '+ymNome(ym)+'</h3><p>Lance investimento, funil e faturamento para a tela ler o mês.</p>'+(nec?needChips(p,nec,fracMes(p,i)):'')+'<button type="button" class="btn so-gestor" data-act="lancar">'+ic('edit')+'Lançar números</button></section>';
   } else {
@@ -1260,9 +1326,13 @@ function mesHTML(p,i){
   return h;
 }
 function needChips(p,nec,fr){
-  const sf=fr<1?' até hoje':'',V=VOC(p);
-  const it=[['Faturamento',brlC(nec.fat*fr)],[V.vendas,int(nec.vendas*fr)],[V.topo,int(nec.leads*fr)]];
-  if(nec.inv)it.push(['Mídia',brlC(nec.inv*fr)]);
+  const sf=fr<1?' até hoje':'',V=VOC(p),E=ecom(p);
+  const it=[['Faturamento',brlC(nec.fat*fr)]];
+  if(nec.base>0)it.push(['Já entra',brlC(nec.base*fr)]);
+  if(nec.rec>0.5)it.push(['Recompra',brlC(nec.rec*fr)]);
+  it.push(E?[V.vendas,int(nec.vendas*fr)]:['Vendas novas',int(nec.novos*fr)]);
+  it.push([V.topo,int(nec.leads*fr)]);
+  if(nec.inv!=null)it.push(['Mídia',brlC(nec.inv*fr)]);
   return '<div class="need">'+it.map(x=>'<span>'+x[0]+sf+'<b>'+x[1]+'</b></span>').join('')+'</div>';
 }
 function midiaHTML(p,i,c,nec){
@@ -1278,7 +1348,7 @@ function midiaHTML(p,i,c,nec){
     :kc({ico:'users',t:'Leads',v:int(c.leads),s:nec?'Plano'+sf+': '+int(nec.leads*fr):'',sm:true,f:foot(kL,true)})+
      kc({ico:'target',t:'Custo por lead',v:brl2(c.cpl),s:p.meta.cpl?'Alvo: '+brl2(p.meta.cpl):'',sm:true,f:foot(kC,false)});
   return '<section class="kpis m">'+fatHTML(p,i,c)+kInv+meio+
-    kc({ico:'trend',t:'ROAS',v:x1(c.roas),s:nec&&nec.roas?'Alvo: '+x1(nec.roas):'',sm:true,f:foot(kR,true)})+
+    kc({ico:'trend',t:'ROAS',v:x1(c.roas),s:nec&&nec.roas?'Plano: '+x1(nec.roas):'',sm:true,f:foot(kR,true)})+
   '</section>';
 }
 /* faturamento do mês em destaque, com selo acima / na / abaixo da meta */
@@ -1321,23 +1391,38 @@ function difHTML(p,i,c){
   const d=decompor(p,i,c),head='<div class="card pane"><div class="pane-h"><span class="sq ac">'+ic('scale')+'</span>Diferença para a meta</div>';
   if(!d)return head+'<p style="color:var(--muted);font-size:13.5px">Defina a meta e o ticket alvo para comparar.</p></div>';
   const top=head+'<div class="dif-v '+(d.gap<0?'neg-t':'pos-t')+'">'+brl(Math.abs(d.gap))+'<span>'+(d.gap<0?'abaixo da meta':'acima da meta')+'</span></div>'+
-    '<div class="dif-s">Da meta de '+brlC(d.M)+' até '+(c.parcial?'o ritmo de ':'o faturamento de ')+brlC(d.R)+'. A % mostra quanto cada parte ficou acima ou abaixo do plano.</div>';
+    '<div class="dif-s">Da meta de '+brlC(d.M)+' até '+(c.parcial?'o ritmo de ':'o faturamento de ')+brlC(d.R)+'. A % mostra quanto cada parte ficou acima ou abaixo do plano.'+(d.comBase?' Base é o que não veio dos leads novos: o que já entrava, a recompra e outras origens.':'')+'</div>';
   const V=VOC(p),E=ecom(p);
   if(d.erro&&!(c.leads>0&&c.vendas>0)){
     const falta=[c.leads>0?null:(E?'as sessões':'os leads'),c.vendas>0?null:(E?'os pedidos':'as vendas')].filter(Boolean).join(' e ');
     return top+'<p style="font-size:13.5px;color:var(--muted)">Para dividir a diferença entre mídia, '+(E?'site':'comercial')+' e oferta, faltam '+falta+' do mês.</p></div>';
   }
   if(d.erro)return top+'<p style="font-size:13.5px">Uma etapa do funil zerou'+(d.etapa?' em <b>'+esc(d.etapa.de)+' → '+esc(d.etapa.para)+'</b>':'')+'.</p></div>';
-  /* ponte: meta → + mídia → + comercial → + oferta → realizado (a soma fecha exatamente) */
-  const nec=necessarios(p,d.M),fr=c.frac;
-  const sp=x=>(x>0.0005?'+':x<-0.0005?'−':'')+pct(Math.abs(x));
-  const pM=c.leads/fr/nec.leads-1,pC=c.convTotal/nec.conv-1,pO=c.ticket/nec.ticket-1;
-  const imp=v=>'<em class="'+(v<0?'neg-t':'pos-t')+'">'+(v<0?'custou ':'somou ')+brlC(Math.abs(v))+'</em>';
-  const partes=[
-    {n:'Mídia',v:d.midia,p:pM,det:int(c.leads)+' '+V.topoMin,pl:'plano '+int(nec.leads*fr)},
-    {n:V.area,v:d.comercial,p:pC,det:pct(c.convTotal)+' '+V.viram,pl:'plano '+pct(nec.conv)},
-    {n:'Oferta',v:d.oferta,p:pO,det:'ticket '+brl(c.ticket),pl:'plano '+brl(nec.ticket)}
-  ];
+  /* ponte: meta → + mídia → + comercial → + oferta (ou base) → realizado (a soma fecha exatamente) */
+  const nec=plano(p,i),fr=c.frac;
+  const sp=x=>x==null||!isFinite(x)?'—':(x>0.0005?'+':x<-0.0005?'−':'')+pct(Math.abs(x));
+  const imp=v=>Math.abs(v)<0.5?'':'<em class="'+(v<0?'neg-t':'pos-t')+'">'+(v<0?'custou ':'somou ')+brlC(Math.abs(v))+'</em>';
+  const ab=x=>x==null||!isFinite(x)?'':pct(Math.abs(x))+(x>=0?' acima':' abaixo')+' do plano';
+  let partes,nomes,pC,cvReal;
+  if(d.comBase){
+    const pM=nec.leadsMidia>0?Math.max(-1,d.Ln/nec.leadsMidia-1):null,pB=nec.fora>0?(d.R-d.Fe)/nec.fora-1:null;
+    pC=d.cv/nec.conv-1;cvReal=d.cv;
+    partes=[
+      {k:'m',n:'Mídia',v:d.midia,p:pM,det:int(Math.max(0,d.Ln)*fr)+' leads novos',pl:'plano '+int(nec.leadsMidia*fr)},
+      {k:'c',n:V.area,v:d.comercial,p:pC,det:pct(d.cv)+' '+V.viram,pl:'plano '+pct(nec.conv)},
+      {k:'b',n:'Base',v:d.base,p:pB,det:brlC(d.R-d.Fe)+(c.parcial?' no ritmo':''),pl:'plano '+brlC(nec.fora)}
+    ];
+    nomes={m:['a mídia',pM==null?'':'com '+pct(Math.abs(pM))+(pM>=0?' mais':' menos')+' leads novos que o plano'],c:[V.quemConv,ab(pC)],b:['a base (o que já entrava e a recompra)',ab(pB)]};
+  } else {
+    const pM=c.leads/fr/nec.leads-1,pO=c.ticket/nec.ticket-1;
+    pC=c.convTotal/nec.conv-1;cvReal=c.convTotal;
+    partes=[
+      {k:'m',n:'Mídia',v:d.midia,p:pM,det:int(c.leads)+' '+V.topoMin,pl:'plano '+int(nec.leads*fr)},
+      {k:'c',n:V.area,v:d.comercial,p:pC,det:pct(c.convTotal)+' '+V.viram,pl:'plano '+pct(nec.conv)},
+      {k:'o',n:'Oferta',v:d.oferta,p:pO,det:'ticket '+brl(c.ticket),pl:'plano '+brl(nec.ticket)}
+    ];
+    nomes={m:['a mídia','com '+pct(Math.abs(pM))+(pM>=0?' mais':' menos')+' '+V.topoMin+' que o plano'],c:[V.quemConv,ab(pC)],o:['o ticket médio',ab(pO)]};
+  }
   const niveis=[d.M];partes.forEach(s=>niveis.push(niveis[niveis.length-1]+s.v));
   const teto=Math.max(...niveis,d.R)*1.2,P=v=>clamp(v/teto*100,0,100);
   const col=(cls,lo,hi,val,nome,det,cn)=>'<div class="wf-col"><div class="wf-plot"><i class="wf-bar '+cls+'" style="bottom:'+P(lo).toFixed(2)+'%;height:'+Math.max(0,P(hi)-P(lo)).toFixed(2)+'%"></i>'+
@@ -1347,20 +1432,20 @@ function difHTML(p,i,c){
   let wf=col('meta',0,d.M,brlC(d.M),'Meta','do mês',d.M);
   partes.forEach((s,k)=>{const a=niveis[k],b=niveis[k+1];wf+=col(s.v<0?'neg':'pos',Math.min(a,b),Math.max(a,b),sp(s.p),s.n,s.det+'<br>'+s.pl+imp(s.v),b);});
   wf+=col('real',0,d.R,brlC(d.R),c.parcial?'Ritmo':'Realizado',c.parcial?'do mês':'faturamento',null);
-  const ab=x=>pct(Math.abs(x))+(x>=0?' acima':' abaixo')+' do plano';
-  const nomes={m:['a mídia','com '+pct(Math.abs(pM))+(pM>=0?' mais':' menos')+' '+V.topoMin+' que o plano'],c:[V.quemConv,ab(pC)],o:['o ticket médio',ab(pO)]};
-  const grp=[['m',d.midia],['c',d.comercial],['o',d.oferta]];
+  const grp=partes.map(s=>[s.k,s.v]);
   const melhor=grp.reduce((a,b)=>b[1]>a[1]?b:a),pior=grp.reduce((a,b)=>b[1]<a[1]?b:a);
   const etapa=d.passos.reduce((a,b)=>b.ef<a.ef?b:a,d.passos[0]);
+  const diz=k=>'<b>'+nomes[k][0]+'</b>'+(nomes[k][1]?', '+nomes[k][1]:'');
   let frase='';
-  if(melhor[1]>0)frase+='O que mais ajudou: <b>'+nomes[melhor[0]][0]+'</b>, '+nomes[melhor[0]][1]+' (somou '+brlC(melhor[1])+'). ';
-  if(pior[1]<0)frase+='O que mais pesou: <b>'+nomes[pior[0]][0]+'</b>, '+nomes[pior[0]][1]+' (custou '+brlC(-pior[1])+')'+(pior[0]==='c'&&etapa&&etapa.ef<0?', principalmente em <b>'+esc(etapa.nome)+'</b>':'')+'.';
-  /* potencial: mesmos leads e ticket reais, com a conversão no alvo */
+  if(melhor[1]>0)frase+='O que mais ajudou: '+diz(melhor[0])+' (somou '+brlC(melhor[1])+'). ';
+  if(pior[1]<0)frase+='O que mais pesou: '+diz(pior[0])+' (custou '+brlC(-pior[1])+')'+(pior[0]==='c'&&etapa&&etapa.ef<0?', principalmente em <b>'+esc(etapa.nome)+'</b>':'')+'.';
+  /* potencial: com a conversão no alvo, mantendo os leads e o ticket */
   let pot='';
-  if(pC<-0.0005&&c.convTotal>0){
-    const fatAlvo=c.fatProj*(nec.conv/c.convTotal),ganho=fatAlvo-c.fatProj;
-    pot='<div class="pot"><div class="pot-v">'+brl(fatAlvo)+'<span>+'+brl(ganho)+'</span></div>'+
-      '<p>Se '+V.quem+' convertesse no alvo (<b>'+pct1(nec.conv)+'</b> em vez de '+pct1(c.convTotal)+') com '+(E?'as':'os')+' <b>'+int(c.leads)+' '+V.topoMin+'</b> que a mídia entregou'+(c.parcial?' até hoje':'')+', o mês '+(c.parcial?'caminharia para':'fecharia em')+' '+brl(fatAlvo)+'.</p></div>';
+  if(pC<-0.0005&&cvReal>0){
+    const novo=d.comBase,ganho=novo?d.Fe*(nec.conv/cvReal-1):c.fatProj*(nec.conv/cvReal-1),fatAlvo=c.fatProj+ganho;
+    if(ganho>0.5)pot='<div class="pot"><div class="pot-v">'+brl(fatAlvo)+'<span>+'+brl(ganho)+'</span></div>'+
+      (novo?'<p>Se '+V.quem+' convertesse os <b>'+int(d.Ln*fr)+' leads novos</b> que a mídia trouxe'+(c.parcial?' até hoje':'')+' no alvo (<b>'+pct1(nec.conv)+'</b> em vez de '+pct1(cvReal)+'), o mês '+(c.parcial?'caminharia para':'fecharia em')+' '+brl(fatAlvo)+'.</p></div>'
+        :'<p>Se '+V.quem+' convertesse no alvo (<b>'+pct1(nec.conv)+'</b> em vez de '+pct1(cvReal)+') com '+(E?'as':'os')+' <b>'+int(c.leads)+' '+V.topoMin+'</b> que a mídia entregou'+(c.parcial?' até hoje':'')+', o mês '+(c.parcial?'caminharia para':'fecharia em')+' '+brl(fatAlvo)+'.</p></div>');
   }
   return top+'<div class="wf-wrap"><div class="wf">'+wf+'</div></div>'+pot+(frase?'<div class="dif-n">'+frase+'</div>':'')+'</div>';
 }
@@ -1458,6 +1543,7 @@ function setPath(o,path,v){const ks=path.split('.');let a=o;for(let j=0;j<ks.len
 function abrirConfig(novo){
   CFG_NOVO=novo;
   CFG=novo?novoProjeto():JSON.parse(JSON.stringify(proj()));
+  if(!String(CFG.gestor||'').trim())CFG.gestor=responsavel(); /* só preenche o que está vazio */
   CFG._ligOrig=novo?null:ligKey(CFG);
   CFG._funilOrig=novo?null:CFG.funil.slice();
   CFG._tipoOrig=novo?null:CFG.tipo;
@@ -1484,10 +1570,15 @@ function montarCfg(){
         '<label class="lfc" for="cExt"><input id="cExt" type="checkbox" data-f="estendido"> Projetar 6 meses</label></div></fieldset>'+
       '<fieldset><legend>Ponto de partida</legend><div class="rw">'+fld('cBf','Faturamento por mês (R$)','baseline.fat','number','min="0"')+fld('cBv',E?'Pedidos por mês':'Vendas por mês','baseline.vendas','number','min="0"')+(E?'':fld('cBl','Leads por mês','baseline.leads','number','min="0"'))+fld('cBi','Mídia por mês (R$)','baseline.inv','number','min="0"')+'</div><div class="hint" id="cfgBase"></div></fieldset>'+
       '<fieldset><legend>Meta</legend><div class="rw">'+fld('cMf','Faturamento no mês 3 (R$)','meta.fat','number','min="0"')+fld('cM6','Faturamento no mês 6 (R$)','meta.fat6','number','min="0"')+fld('cMt','Ticket médio alvo (R$)','meta.ticket','number','min="0"')+
-        (E?fld('cMo','ROAS alvo','meta.roas','number','min="0" step="0.1"'):fld('cMc','CPL alvo (R$)','meta.cpl','number','min="0" step="0.01"')+fld('cMr','Tempo de resposta alvo (min)','meta.tResp','number','min="1" max="1440" step="1"'))+'</div>'+
-        '<div class="hint">'+(E?'ROAS alvo é o faturamento por real de mídia: 4 quer dizer R$ 4 vendidos para cada R$ 1 investido. ':'')+'Sem meta do mês 6, a tela repete o crescimento dos 3 primeiros meses.</div></fieldset>'+
+        (E?fld('cMo','ROAS alvo das vendas novas','meta.roas','number','min="0" step="0.1"'):fld('cMc','CPL alvo (R$)','meta.cpl','number','min="0" step="0.01"')+fld('cMr','Tempo de resposta alvo (min)','meta.tResp','number','min="1" max="1440" step="1"'))+'</div>'+
+        '<div class="hint">'+(E?'ROAS alvo é quanto as vendas novas da mídia faturam por real a mais investido: 4 quer dizer R$ 4 vendidos para cada R$ 1. ':'')+'A meta de cada mês sobe em linha reta do ponto de partida até a meta do mês 3. Sem meta do mês 6, a tela repete o crescimento dos 3 primeiros meses.</div></fieldset>'+
+      '<fieldset><legend>Recompra e origem das vendas novas</legend><div class="rw">'+
+        fld('cRp','Clientes novos que voltam a comprar (%)','meta.recPct','number','min="0" max="100" step="1" placeholder="0"')+
+        fld('cRv','Compras por ano de quem volta, contando a 1ª','meta.recVezes','number','min="1" max="52" step="1" placeholder="1"')+
+        fld('cVm',(E?'Pedidos novos':'Vendas novas')+' que vêm da mídia (%)','meta.midiaPct','number','min="1" max="100" step="1" placeholder="100"')+'</div>'+
+        '<div class="hint" id="cfgRec"></div></fieldset>'+
       '<fieldset><legend>Funil e conversão alvo</legend><div class="rw"><label class="lf" for="cfgPreset">Modelo<select id="cfgPreset"><option value="">Personalizado</option>'+Object.keys(PR).map(k=>'<option value="'+k+'">'+PR[k].n+'</option>').join('')+'</select></label></div><div class="fe" id="cfgFunil"></div></fieldset>'+
-    '</div><aside class="cfg-prev" id="cfgPrev"></aside></div></div>'+
+    '</div><aside class="cfg-prev" id="cfgPrev"></aside></div><div id="cfgTab"></div></div>'+
     '<div class="dlg-f"><span class="grow"></span><button type="button" class="btn ghost" data-act="fechar">Cancelar</button><button type="button" class="btn" data-act="salvarCfg">'+(CFG_NOVO?'Criar projeto':'Salvar')+'</button></div></form>';
   dlg.querySelectorAll('[data-f]').forEach(el=>{const v=getPath(CFG,el.dataset.f);if(el.type==='checkbox')el.checked=!!v;else el.value=v==null?'':v;});
   $('#cTipo').value=E?'ecommerce':'leads';
@@ -1511,22 +1602,74 @@ function renderFunilEditor(){
   if(L<6)h+='<div style="margin-top:10px"><button type="button" class="lnk" data-act="addEtapa">+ adicionar etapa antes de '+esc(CFG.funil[L-1])+'</button></div>';
   $('#cfgFunil').innerHTML=h;
 }
+function fmtIntervalo(n){const m=12/n;if(m<1)return Math.round(365/n)+' dias';const r=Math.round(m*10)/10;return r===1?'mês':dec(r,r%1?1:0)+' meses';}
 function renderCfgPrev(){
   const box=$('#cfgPrev');if(!box)return;
-  const p=CFG,tb=ticketBase(p),ini=/^\d{4}-\d{2}$/.test(p.inicio||'')?p.inicio:YM_HOJE,E=ecom(p),V=VOC(p);
-  $('#cfgBase').innerHTML=baseDash(p)+(tb?'Ticket atual: <b>'+brl(tb)+'</b>'+(!E&&p.baseline.leads>0&&p.baseline.vendas>0?' · lead → venda: <b>'+pct(p.baseline.vendas/p.baseline.leads)+'</b>':''):'Com faturamento e '+V.vendasMin+', a tela calcula o ticket atual.');
-  if(!temMeta(p)){box.innerHTML='<h3>Os números que buscaremos</h3><p style="font-size:13px;color:var(--muted);margin-top:8px">Preencha a meta do mês 3 para ver '+V.vendasMin+', '+V.topoMin+' e mídia necessários.</p>';return;}
-  const nec=necessarios(p,p.meta.fat);
-  if(!nec){box.innerHTML='<h3>Os números que buscaremos</h3><p style="font-size:13px;color:var(--muted);margin-top:8px">Falta o ticket médio.</p>';return;}
-  const cresc=p.baseline.fat>0?p.meta.fat/p.baseline.fat-1:null,max=nec.etapas[0]||1;
-  box.innerHTML='<h3>Os números que buscaremos no mês 3</h3><div class="pv-big">'+brlC(p.meta.fat)+'</div>'+
+  const p=CFG,tb=ticketBase(p),ini=/^\d{4}-\d{2}$/.test(p.inicio||'')?p.inicio:YM_HOJE,E=ecom(p),V=VOC(p),tab=$('#cfgTab'),rh=$('#cfgRec');
+  const B=num(p.baseline.fat)>0?num(p.baseline.fat):0,rc=recompraCfg(p),s=midiaFrac(p);
+  $('#cfgBase').innerHTML=baseDash(p)+(tb?'Ticket atual: <b>'+brl(tb)+'</b>'+(!E&&p.baseline.leads>0&&p.baseline.vendas>0?' · lead → venda: <b>'+pct(p.baseline.vendas/p.baseline.leads)+'</b>':''):'Com faturamento e '+V.vendasMin+', a tela calcula o ticket atual.')+
+    (B>0&&!(p.baseline.inv>0)?'<br><span style="color:var(--warn)">Sem a mídia de hoje, o plano supõe que os '+brlC(B)+' que já entram não dependem de mídia.</span>':'')+
+    (!E&&B>0&&!(p.baseline.leads>0)?'<br>Sem os leads de hoje, o plano conta só os leads novos.':'');
+  if(rh)rh.innerHTML=(rc?'<b>'+pct(rc.pct,0)+'</b> dos clientes novos compram de novo a cada <b>'+fmtIntervalo(rc.n)+'</b> ('+dec(rc.n,rc.n%1?1:0)+' compras no ano, contando a 1ª). A recompra entra na meta dos meses seguintes e diminui as vendas novas pedidas. '
+      :num(p.meta.recPct)>0?'Informe quantas vezes por ano quem volta compra (2 ou mais) para a recompra entrar no plano. '
+      :'Sem recompra no plano. Com a parte que volta e as compras por ano, a recompra dos clientes novos entra na meta dos meses seguintes. ')+
+    (s<1?'Das vendas novas, <b>'+pct(s,0)+'</b> vêm da mídia; o resto (indicação, orgânico, loja) não pede mídia.':'Vazio em vendas da mídia vale 100%.');
+  if(tab)tab.innerHTML='';
+  const vazio=t=>{box.innerHTML='<h3>Os números que buscaremos</h3><p style="font-size:13px;color:var(--muted);margin-top:8px">'+t+'</p>';};
+  if(!temMeta(p))return vazio('Preencha a meta do mês 3 para ver '+V.vendasMin+', '+V.topoMin+' e mídia necessários.');
+  const S=planoSerie(p),n=nMeses(p),nec=S[2];
+  if(!nec)return vazio('Falta o ticket médio.');
+  const cresc=B>0?p.meta.fat/B-1:null,max=Math.max(1e-9,...nec.etapas),cac=nec.cac,T=nec.ticket;
+  const r1=cac?T/cac:null,r12=cac?T*(1+(rc?rc.pct*voltasNoAno(rc.n):0))/cac:null;
+  let h='<h3>Os números que buscaremos no mês 3</h3><div class="pv-big">'+brlC(p.meta.fat)+'</div>'+
     '<div class="pv-sub">'+ymLongo(ymAdd(ini,2))+(cresc!=null?' · '+(cresc>=0?'+':'')+pct(cresc,0):'')+(p.estendido?' · mês 6: '+brlC(meta6(p)):'')+'</div>'+
+    '<div class="pv-kv"><span>Já entra</span><span>'+brlC(nec.base)+'</span></div>'+
+    (rc?'<div class="pv-kv"><span>Recompra</span><span>'+(nec.rec>0.5?brlC(nec.rec):'começa no mês '+(1+Math.max(1,Math.round(12/rc.n))))+'</span></div>':'')+
+    '<div class="pv-kv"><span>'+(E?'Pedidos novos':'Vendas novas')+'</span><span>'+int(nec.novos)+' · '+brlC(nec.novas)+'</span></div>'+
+    (s<1?'<div class="pv-kv"><span>'+(E?'Vindos':'Vindas')+' da mídia</span><span>'+int(nec.vendasMidia)+' · '+brlC(nec.novasMidia)+'</span></div>':'')+
+    '<div class="pv-sec">'+(E?V.funil:'Funil das vendas novas da mídia')+'</div>'+
     '<div class="pv-fun">'+p.funil.map((nm,k)=>'<div class="pv-row"><div class="pv-bar" style="width:'+Math.max(34,nec.etapas[k]/max*100)+'%">'+esc(nm)+'</div><div class="pv-n">'+int(nec.etapas[k])+'</div></div>').join('')+'</div>'+
     '<div class="pv-kv"><span>'+V.conv+'</span><span>'+pct(nec.conv)+'</span></div>'+
-    '<div class="pv-kv"><span>Ticket</span><span>'+brl(nec.ticket)+'</span></div>'+
-    '<div class="pv-kv"><span>Mídia por mês</span><span>'+(nec.inv?brl(nec.inv):'informe o '+(E?'ROAS':'CPL'))+'</span></div>'+
-    (E?'<div class="pv-kv"><span>Custo por pedido</span><span>'+(nec.cac?brl2(nec.cac):'—')+'</span></div>'
-      :'<div class="pv-kv"><span>ROAS necessário</span><span>'+(nec.roas?x1(nec.roas):'—')+'</span></div>');
+    '<div class="pv-kv"><span>Ticket</span><span>'+brl(T)+'</span></div>'+
+    '<div class="pv-kv"><span>Mídia por mês</span><span>'+(nec.inv!=null?brl(nec.inv):'informe o '+(E?'ROAS':'CPL'))+'</span></div>'+
+    (nec.inv!=null&&nec.baseInv>0?'<div class="pv-kv"><span>A mais que hoje</span><span>'+brl(nec.invNova)+'</span></div>':'')+
+    '<div class="pv-kv"><span>ROAS do plano</span><span>'+(nec.roas?x1(nec.roas):'—')+'</span></div>';
+  if(cac)h+='<div class="pv-cli">Cada cliente novo da mídia custa <b>'+brl(cac)+'</b> · retorno na 1ª compra <b>'+x1(r1)+'</b>'+(rc?' · em 12 meses, com recompra, <b>'+x1(r12)+'</b>':'')+'</div>';
+  /* ponto de partida calibra o plano: alvo muito melhor que hoje deixa o plano otimista */
+  const bInv=num(p.baseline.inv),bLe=E?null:num(p.baseline.leads),bVe=num(p.baseline.vendas),cmp=[];
+  const add=(nome,hoje,alvo,fmt,ruim)=>{if(hoje!=null&&isFinite(hoje)&&alvo!=null&&isFinite(alvo))cmp.push({nome,hoje:fmt(hoje),alvo:fmt(alvo),ruim:ruim(hoje,alvo)});};
+  /* 'oti' = alvo bem melhor que hoje (plano otimista); 'pes' = bem pior (plano pede mais mídia do que hoje indica) */
+  const lado=(r,o,q)=>r>o?'oti':r<q?'pes':false;
+  if(E){if(bInv>0&&B>0)add('ROAS',B/bInv,p.meta.roas>0?p.meta.roas:null,x1,(a,b)=>lado(b/a,1.15,0.6));}
+  else {
+    if(bInv>0&&bLe>0)add('CPL',bInv/bLe,p.meta.cpl>0?p.meta.cpl:null,brl2,(a,b)=>lado(a/b,1.25,0.8));
+    if(bLe>0&&bVe>0)add(V.conv,bVe/bLe,nec.conv,pct1,(a,b)=>lado(b/a,1.25,0.8));
+  }
+  if(tb)add('Ticket',tb,T,brl,(a,b)=>lado(b/a,1.2,0.8));
+  if(bInv>0&&bVe>0)add(E?'Custo por pedido':'Custo por cliente',bInv/bVe,cac,brl,(a,b)=>lado(a/b,1.33,0.75));
+  if(cmp.length){
+    h+='<div class="pv-sec">Hoje × plano</div><div class="pv-cmp"><span class="h"></span><span class="h">Hoje</span><span class="h">Plano</span>'+
+      cmp.map(x=>'<span>'+x.nome+'</span><span>'+x.hoje+'</span><span'+(x.ruim?' class="w" title="'+(x.ruim==='oti'?'Bem melhor que hoje':'Bem pior que hoje')+'"':'')+'>'+(x.ruim?'! ':'')+x.alvo+'</span>').join('')+'</div>'+
+      (cmp.some(x=>x.ruim==='oti')?'<div class="hint" style="color:var(--warn)">'+(E&&cmp[0].nome==='ROAS'&&cmp[0].ruim==='oti'?'Mídia nova costuma render menos que a média de hoje. ':'')+'Alvo bem melhor que hoje deixa o plano otimista: a mídia pedida pode não bastar. Confirme com o cliente ou ajuste o alvo.</div>':'')+
+      (cmp.some(x=>x.ruim==='pes')?'<div class="hint" style="color:var(--warn)">Alvo bem pior que hoje faz o plano pedir mais mídia do que os números atuais indicam. '+(E?'Se a mídia de hoje já traz essas vendas':'Se as vendas de hoje vêm dos leads')+', aproxime o alvo do número de hoje.</div>':'');
+  } else h+='<div class="hint">Com a mídia, '+V.topoMin+' e '+V.vendasMin+' de hoje no ponto de partida, a tela compara o plano com os números atuais.</div>';
+  box.innerHTML=h;
+  if(!tab)return;
+  /* plano mês a mês: meta = já entra + recompra + vendas novas */
+  let tr='';
+  for(let i=0;i<n;i++){const x=S[i];if(!x)continue;
+    tr+='<tr><td>Mês '+(i+1)+'<small>'+ymNome(ymAdd(ini,i))+'</small></td><td><b>'+brlC(x.fat)+'</b></td><td>'+brlC(x.base)+'</td><td>'+(x.rec>0.5?brlC(x.rec):'—')+'</td>'+
+      '<td>'+int(x.novos)+'<small>'+brlC(x.novas)+(s<1?' · '+int(x.vendasMidia)+' da mídia':'')+'</small></td>'+
+      '<td>'+int(x.leads)+(!E&&x.baseLeads>0?'<small>+'+int(x.leadsMidia)+' novos</small>':'')+'</td>'+
+      '<td>'+(x.inv!=null?brlC(x.inv):'—')+(x.inv!=null&&x.baseInv>0?'<small>+'+brlC(x.invNova)+' nova</small>':'')+'</td>'+
+      '<td>'+(x.roas?x1(x.roas):'—')+'</td></tr>';}
+  const notas=[],sob=S.slice(0,n).findIndex(x=>x&&x.sobra>0.5);
+  if(sob>=0)notas.push('No mês '+(sob+1)+', o que já entra e a recompra já cobrem a meta: o plano não pede vendas novas.');
+  if(rc){const pr=S.slice(0,n).findIndex(x=>x&&x.rec>0.5);if(pr<0)notas.push('A 1ª recompra dos clientes do mês 1 cai no mês '+(1+Math.max(1,Math.round(12/rc.n)))+', depois do período '+(p.estendido?'do projeto':'de 3 meses')+'.');}
+  notas.push('Dá para trocar a meta de um mês em Números do mês.');
+  tab.innerHTML='<fieldset class="cfg-tab"><legend>Plano mês a mês</legend><div style="overflow-x:auto"><table><thead><tr>'+
+    ['Mês','Meta','Já entra','Recompra',E?'Pedidos novos':'Vendas novas',V.topo,'Mídia','ROAS'].map(c=>'<th>'+c+'</th>').join('')+
+    '</tr></thead><tbody>'+tr+'</tbody></table></div><div class="hint">'+notas.join(' ')+'</div></fieldset>';
 }
 /* média do Dash nos meses antes do início, para ajudar a preencher o ponto de partida */
 function baseDash(p){
@@ -1645,10 +1788,10 @@ function confirmar(o,fn){
 /* exemplo do limite com os números do cliente aberto, para o gestor não precisar fazer conta */
 function exemploParam(p,k,v){
   if(!p||!temMeta(p)||v==null||isNaN(v))return '';
-  const li=ultimoComDados(p),i=li!=null?li:0,M=metaPlanejada(p,i),nec=M?necessarios(p,M):null,c=li!=null?calc(p,li):null,fr=c?c.frac:1,f=v/100,cpl=p.meta.cpl;
+  const li=ultimoComDados(p),i=li!=null?li:0,M=metaPlanejada(p,i),nec=M?plano(p,i):null,c=li!=null?calc(p,li):null,fr=c?c.frac:1,f=v/100,cpl=p.meta.cpl;
   const mes=' ('+ymNome(ymAdd(p.inicio,i))+(fr<1?', até hoje':'')+')';
   if(ecom(p)){
-    if(k==='e_cpl'||k==='o_cpl'||k==='x_cpl')return p.meta.roas>0?'Alvo '+x1(p.meta.roas)+' → avança com ROAS a partir de '+x1(roasMin(p,v)):'';
+    if(k==='e_cpl'||k==='o_cpl'||k==='x_cpl'){const rp=roasPlano(p,nec);return rp?'Plano '+x1(rp)+mes+' → avança com ROAS a partir de '+x1(roasMin(rp,v)):'';}
     if(k==='e_leads')return nec?'Plano '+int(nec.leads*fr)+' sessões'+mes+' → avança a partir de '+int(nec.leads*fr*f):'';
   }
   switch(k){
