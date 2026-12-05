@@ -1352,7 +1352,7 @@ function apontouHTML(p,i){
   const ih=idxHoje(p),a=audMes(p,i);
   let fb=a&&a.fb,de=i;
   if(!fb&&i===ih)for(let j=i-1;j>=0;j--){const x=audMes(p,j);if(x&&x.fb){fb=x.fb;de=j;break;}}
-  let h='<div class="card pane"><div class="pane-h"><span class="sq ac">'+ic('alert')+'</span>O que o Auditor apontou'+(fb?'<span class="aux">'+esc(fb.sem)+' · '+int(fb.n)+' conversas</span>':'')+'</div>';
+  let h='<div class="card pane"><div class="pane-h"><span class="sq ac">'+ic('alert')+'</span>O que o Auditor apontou'+(fb?'<span class="aux">'+esc(fb.sem)+(fb.n>0?' · '+int(fb.n)+' conversas':'')+'</span>':'')+'</div>';
   if(!fb)return h+'<p class="aud-vz">Sem feedback do Auditor em '+ymNome(ymAdd(p.inicio,i))+'. A IA lê as conversas e manda o resumo toda sexta-feira.</p></div>';
   const g=[['Objeções não tratadas',fb.obj,'critico'],['Gargalos no atendimento',fb.gar,'atencao'],['Sugestões da IA',fb.sug,'info']].filter(x=>x[1]&&x[1].length);
   h+=g.map(x=>'<div class="ap-g s-'+x[2]+'"><h4>'+x[0]+'<span class="cnt">'+x[1].length+'</span></h4><ul>'+x[1].map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div>').join('');
