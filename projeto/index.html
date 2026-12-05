@@ -56,7 +56,8 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .lnk{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font-size:13px;font-weight:600}
 .lnk:hover{text-decoration:underline}
 
-.page{max-width:1320px;margin:0 auto;padding-block:28px 72px;
+/* sem limite de largura: o card do cliente abre em tela cheia e o Projeto acompanha */
+.page{max-width:none;margin:0 auto;padding-block:28px 72px;
   padding-left:max(clamp(16px,2.4vw,32px),env(safe-area-inset-left,0px));padding-right:max(clamp(16px,2.4vw,32px),env(safe-area-inset-right,0px))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
 .present-banner{display:none;margin-bottom:18px;padding:10px 16px;border-radius:14px;background:#2a1d3d;color:#e3cdff;font-size:13px;font-weight:600}
