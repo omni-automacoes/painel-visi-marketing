@@ -877,9 +877,9 @@ export default {
           display: flex; flex-direction: column;
         }
         .cd-drawer.open { right: 0; }
-        /* Card em tela cheia (padrão). O botão ao lado do Churn volta ao painel lateral; a escolha fica guardada neste navegador */
+        /* Card grande (padrão): quase a tela toda, com o menu desfocado aparecendo à esquerda. O botão ao lado do Churn volta ao painel lateral; a escolha fica guardada neste navegador */
         .cd-drawer { transition: right 0.35s cubic-bezier(0.4,0,0.2,1), width 0.25s ease; }
-        .cd-drawer.cd-largo { width: 100vw; min-width: 0; max-width: none; right: -100vw; box-shadow: none; }
+        .cd-drawer.cd-largo { width: 94vw; min-width: 0; max-width: none; right: -100vw; }
         .cd-drawer.cd-largo.open { right: 0; }
         .cd-btn-expand {
           width: 36px; height: 36px; border-radius: 10px; border: 1.5px solid var(--border-light); flex-shrink: 0;
@@ -1478,7 +1478,7 @@ export default {
               <div class="cd-drawer-sub" id="cd-sub">—</div>
             </div>
             <div class="cd-header-actions">
-              <button type="button" class="cd-btn-expand" id="cd-btn-expand" title="Abrir em tela cheia" aria-label="Abrir em tela cheia" aria-pressed="false"></button>
+              <button type="button" class="cd-btn-expand" id="cd-btn-expand" title="Abrir maior" aria-label="Abrir maior" aria-pressed="false"></button>
               <button class="cd-btn-churn" id="cd-btn-churn" title="Registrar Churn">⚠ Churn</button>
               <button class="cd-btn-delete" id="cd-btn-delete" title="Excluir cliente">
                 <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
@@ -2936,12 +2936,12 @@ export default {
     });
   },
 
-  // Card em tela cheia (padrão) ou painel lateral; a escolha fica guardada neste navegador
+  // Card grande (padrão) ou painel lateral; a escolha fica guardada neste navegador
   _drawerLargo(largo, guardar) {
     document.getElementById('cd-drawer')?.classList.toggle('cd-largo', !!largo);
     const b = document.getElementById('cd-btn-expand');
     if (b) {
-      b.title = largo ? 'Abrir como painel lateral' : 'Abrir em tela cheia';
+      b.title = largo ? 'Abrir como painel lateral' : 'Abrir maior';
       b.setAttribute('aria-label', b.title);
       b.setAttribute('aria-pressed', largo ? 'true' : 'false');
       b.innerHTML = largo
