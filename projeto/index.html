@@ -147,6 +147,13 @@ body.apresentacao .ent input{pointer-events:none}
 .tm.s-futuro .tm-v,.tm.s-sem .tm-v,.tm.t0 .tm-v{color:var(--text2);font-weight:700;font-size:18px}
 .tm-pc{display:inline-block;margin-top:7px;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:8px;color:var(--sc);background:color-mix(in srgb,var(--sc) 14%,transparent);white-space:nowrap}
 .tm.s-futuro .tm-pc,.tm.t0 .tm-pc{color:var(--muted);background:var(--card2);font-weight:600}
+.tm.pre{cursor:default;opacity:.85}
+.tm.pre:hover{background:none;--ring:var(--card)}
+.tm.pre .tm-node{width:10px;height:10px;background:var(--muted)}
+.tm.pre .tm-mes{color:var(--muted)}
+.tm.pre .tm-v{color:var(--text2);font-weight:700;font-size:17px}
+.tm.pre .tm-pc{color:var(--muted);background:var(--card2);font-weight:600}
+.tm-trk i.pv{background:var(--line2)}
 .tm-nt{display:inline-flex;align-items:center;gap:5px;margin-top:7px;font-size:12px;font-weight:600;color:var(--text2)}
 .tm-nt svg{width:14px;height:14px;color:var(--accent)}
 .tchart{grid-row:3;grid-column:1/-1;margin-top:8px;padding-top:16px;border-top:1px solid var(--line)}
@@ -167,6 +174,9 @@ svg text{font-family:var(--font)}
 .c-dm{fill:var(--card);stroke:#8a8a93;stroke-width:1.5}
 .c-d0{fill:var(--text2);stroke:var(--card);stroke-width:2}
 .c-dr{fill:var(--accent);stroke:var(--card);stroke-width:2}
+.c-pre{fill:none;stroke:var(--muted);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;opacity:.75}
+.c-dpre{fill:var(--muted);stroke:var(--card);stroke-width:2}
+.tc-l .lp{width:18px;height:3px;border-radius:2px;background:var(--muted)}
 .c-dp{fill:var(--card);stroke:var(--accent);stroke-width:2.2}
 .c-lbl{font-size:11.5px;font-weight:700;fill:var(--text);paint-order:stroke;stroke:var(--card);stroke-width:5px;stroke-linejoin:round}
 .c-lbl.m{fill:var(--muted);font-weight:600}
@@ -420,9 +430,24 @@ legend{padding:0 6px;font-weight:700;font-size:13.5px}
 .cfg-tab{margin:16px 0 0}
 .cfg-tab table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .cfg-tab th{font-size:11.5px;font-weight:700;color:var(--muted);text-align:right;padding:6px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
-.cfg-tab td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.cfg-tab td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
 .cfg-tab th:first-child,.cfg-tab td:first-child{text-align:left}
-.cfg-tab td small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+.cfg-tab td small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap}
+.cfg-tab tr.grp th{text-align:center;color:var(--text2);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:4px 10px 6px;border-bottom:0}
+.cfg-tab tr.grp th[colspan]{box-shadow:inset 0 -2px 0 var(--line2)}
+.cfg-tab .op{font-style:normal;color:var(--accent);font-weight:800;margin-right:5px}
+.cfg-tab tbody tr{cursor:pointer}
+.cfg-tab tbody tr:hover td{background:rgba(255,255,255,.025)}
+.cfg-tab tbody tr.sel td{background:var(--accent-soft)}
+.cfg-tab td .lnk{color:var(--text);font-weight:700;font-size:13px;text-align:left}
+.plano-ler{margin-top:12px;padding:12px 16px;border-radius:14px;background:var(--card2);font-size:13.5px;line-height:1.65;color:var(--text2)}
+.plano-ler span{display:block;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:4px}
+.plano-ler b{color:var(--text)}
+.empty p.frase{max-width:720px;line-height:1.65;color:var(--text2)}
+.empty p.frase b{color:var(--text)}
+.puxa{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:2px 0 12px}
+.puxa .btn{padding:8px 14px;font-size:13px}
+.puxa .hint{margin:0;flex:1;min-width:240px}
 .mgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 .mgrp{margin-bottom:16px}
 .mgrp h4{font-size:12px;font-weight:700;color:var(--text2);margin-bottom:8px}
@@ -637,7 +662,34 @@ function VOC(p){return ecom(p)
    Motor de cálculo
    ========================================================= */
 function nMeses(p){return p.estendido?6:3;}
-function faseIdxDoMes(p,i){return i<=0?1:i===1?2:3;}
+/* fase do mês 1: cliente novo começa em Estruturação; cliente com o trabalho rodando começa em Otimização ou Expansão */
+function faseIni(p){const k=FASES.findIndex(f=>f.key===p.faseInicio);return k>1?k:1;}
+function faseIdxDoMes(p,i){return Math.min(3,faseIni(p)+Math.max(0,i));}
+/* meses fechados antes do mês 1 com faturamento (até 3), para a trilha e o gráfico mostrarem de onde o plano parte */
+function mesesAntes(p){
+  const out=[];
+  for(let k=3;k>=1;k--){const ym=ymAdd(p.inicio,-k);if(ym>=YM_HOJE)continue;const d=p.meses[ym];out.push({ym,fat:d&&d.fat!=null?d.fat:null});}
+  const f=out.findIndex(x=>x.fat!=null);return f<0?[]:out.slice(f);
+}
+function roasTxt(r){return r>0?dec(r,Math.abs(r-Math.round(r))<0.05?0:1)+'x':'—';}
+function origemBase(p){const o=String(p.baseOrigem||'').trim();return o?esc(o.charAt(0).toLowerCase()+o.slice(1)):'ponto de partida';}
+/* a conta do mês em uma frase: meta = já entra + recompra + vendas novas; mídia nova pelas vendas novas da mídia */
+function planoFrase(p,x){
+  if(!x)return '';
+  const E=ecom(p),s=midiaFrac(p),un=v=>Math.round(v)===1?(E?'pedido':'venda'):(E?'pedidos':'vendas');
+  const ent=x.base>0?'<b>'+brlC(x.base)+'</b> já entram ('+origemBase(p)+')':'',rec=x.rec>0.5?'<b>'+brlC(x.rec)+'</b> voltam de recompra':'';
+  let t='Meta de <b>'+brlC(x.fat)+'</b>. ';
+  if(x.novas<0.5)return t+[ent,rec].filter(Boolean).join(' e ')+' e já cobrem a meta: o mês não pede '+(E?'pedidos novos':'vendas novas')+' nem mídia a mais.';
+  const qtd=int(x.novos)+' '+un(x.novos)+' de '+brl(x.ticket);
+  t+=ent||rec?(ent&&rec?ent+', '+rec:ent||rec)+' e faltam <b>'+brlC(x.novas)+'</b> em '+(E?'pedidos novos':'vendas novas')+', '+qtd+'. ':'Tudo vem de '+(E?'pedidos novos':'vendas novas')+': <b>'+brlC(x.novas)+'</b>, '+qtd+'. ';
+  if(s<1)t+=(E?'Desses pedidos, ':'Dessas vendas, ')+pct(s,0)+' vêm da mídia ('+brlC(x.novasMidia)+'); o resto vem de indicação, orgânico ou loja. ';
+  if(x.invNova==null)return t+'Informe o '+(E?'ROAS':'CPL')+' alvo para ver a mídia.';
+  t+=E?'Com ROAS '+roasTxt(p.meta.roas)+', a mídia nova é <b>'+brl(x.invNova)+'</b>. '
+    :'Com '+pct(x.conv)+' de lead para venda, isso pede '+int(x.leadsMidia)+' leads novos; a '+brl2(p.meta.cpl)+' por lead, a mídia nova é <b>'+brl(x.invNova)+'</b>. ';
+  t+=x.baseInv>0?'Somada aos '+brl(x.baseInv)+' de hoje, o mês pede <b>'+brl(x.inv)+'</b> de mídia.'
+    :x.base>0?'Sem a mídia de hoje no ponto de partida, o mês pede só essa mídia nova.':'';
+  return t;
+}
 function faseIdx(p){return Math.max(0,FASES.findIndex(f=>f.key===p.faseAtual));}
 function idxHoje(p){return ymDiff(p.inicio,YM_HOJE);}
 function fracMes(p,i){return i===idxHoje(p)?DIA/DIAS_MES:1;}
@@ -957,6 +1009,7 @@ function deLinha(r){
     meta:{fat:num(r.meta_faturamento_m3),fat6:num(r.meta_faturamento_m6),ticket:num(r.ticket_alvo),cpl:num(r.cpl_alvo),roas:num(r.roas_alvo),tResp:num(r.tempo_resposta_alvo_min)||15,conv,
       recPct:pc(r.recompra_pct),recVezes:num(r.recompra_vezes_ano),midiaPct:pc(r.vendas_midia_pct)},
     adAccount:r.ad_accounts_id||'',auditorCliente:r.auditor_cliente||'',
+    faseInicio:['otim','expa'].includes(r.fase_inicio)?r.fase_inicio:null,baseOrigem:r.base_origem||'',
     metaMes:{},entregas:Object.assign({},r.entregas||{}),meses:{},atualizadoEm:r.atualizado_em,atualizadoPor:r.atualizado_por};
 }
 function paraLinha(p){
@@ -970,7 +1023,8 @@ function paraLinha(p){
     meta_faturamento_m3:pos(p.meta.fat),meta_faturamento_m6:pos(p.meta.fat6),ticket_alvo:pos(p.meta.ticket),cpl_alvo:pos(p.meta.cpl),
     tempo_resposta_alvo_min:Math.round(clamp(n(p.meta.tResp)||15,1,1440)),
     funil:p.funil,conv_alvo:p.funil.slice(0,-1).map((_,k)=>{const v=num(p.meta.conv[k]);return v>0?Math.round(v*10000)/10000:0.5;}),
-    entregas:p.entregas||{},ad_accounts_id:p.adAccount||null,auditor_cliente:String(p.auditorCliente||'').trim()||null};
+    entregas:p.entregas||{},ad_accounts_id:p.adAccount||null,auditor_cliente:String(p.auditorCliente||'').trim()||null,
+    fase_inicio:['otim','expa'].includes(p.faseInicio)?p.faseInicio:null,base_origem:String(p.baseOrigem||'').trim().slice(0,200)||null};
 }
 
 async function carregarTudo(){
@@ -1123,7 +1177,7 @@ function novoProjeto(){
   const pr=presetPadrao('leads');
   return {id:null,tipo:'leads',cliente:CTX.cliente?CTX.cliente.cliente_nome||'':'',segmento:CTX.cliente?CTX.cliente.segmento||'':'',gestor:responsavel(),inicio:ymAdd(YM_HOJE,1),estendido:false,faseAtual:'diag',funil:pr.funil.slice(),
     baseline:{fat:null,vendas:null,leads:null,inv:null},meta:{fat:null,fat6:null,ticket:null,cpl:null,roas:null,tResp:15,conv:pr.conv.slice(),recPct:null,recVezes:null,midiaPct:null},
-    adAccount:'',auditorCliente:'',metaMes:{},entregas:{},meses:{}};
+    adAccount:'',auditorCliente:'',faseInicio:null,baseOrigem:'',metaMes:{},entregas:{},meses:{}};
 }
 
 /* =========================================================
@@ -1183,7 +1237,7 @@ function kc(o){
 function kpisHTML(p){
   const n=nMeses(p),sit=situacao(p),fa=faseIdx(p),ih=idxHoje(p),fpl=ih<0?0:faseIdxDoMes(p,Math.min(ih,n-1));
   const base=p.baseline.fat,tb=ticketBase(p);
-  const c1=kc({ico:'flag',t:'Ponto de partida',v:base?brlC(base):'—',s:'Faturamento antes da Visi',f:tb?'Ticket '+brl(tb)+' · '+int(p.baseline.vendas)+' '+VOC(p).vendasMin+'/mês':'Ticket a levantar'});
+  const c1=kc({ico:'flag',t:'Ponto de partida',v:base?brlC(base):'—',s:p.baseOrigem?esc(p.baseOrigem):'Faturamento antes da Visi',f:tb?'Ticket '+brl(tb)+' · '+int(p.baseline.vendas)+' '+VOC(p).vendasMin+'/mês':'Ticket a levantar'});
   let c2,c3;
   if(!temMeta(p)){
     c2=kc({ico:'trend',t:'Hoje',v:'—',s:'Sem números ainda',hl:true,f:'Campanhas começam em '+ymNome(p.inicio)});
@@ -1191,7 +1245,7 @@ function kpisHTML(p){
   } else {
     const f=mesFoco(p),c=f<=ih?calc(p,f):null,M=metaPlanejada(p,f),st=statusMes(p,f),ym=ymAdd(p.inicio,f),goal=metaFinal(p);
     const t2=!c?'Hoje':c.parcial?(c.fatParcial?'Ritmo de ':'Parcial de ')+ymNome(ym):'Fechou '+ymNome(ym);
-    c2=kc({ico:'trend',t:t2,v:c?brlC(c.fatProj):'—',s:c?(c.fatParcial?brlC(c.fat)+' até o dia '+c.fatDia:'Mês '+(f+1)+' de '+n):'Sem números lançados',hl:true,k:st.k,
+    c2=kc({ico:'trend',t:t2,v:c?brlC(c.fatProj):'—',s:c?(c.fatParcial?brlC(c.fat)+' até o dia '+c.fatDia:'Mês '+(f+1)+' de '+n):ih<0?'O mês 1 é '+ymNome(p.inicio)+' de '+p.inicio.slice(0,4):'Sem números lançados',hl:true,k:st.k,
       f:st.ratio!=null?'<span class="bar"><i style="width:'+clamp(st.ratio*100,0,100)+'%"></i></span><b>'+pct(st.ratio,0)+'</b> da meta de '+brlC(M):'Meta do mês: '+brlC(M)});
     const cresc=base>0?goal/base-1:null;
     c3=kc({ico:'target',t:'Meta do mês '+n,v:brlC(goal),s:ymLongo(ymAdd(p.inicio,n-1)),f:cresc!=null?'+'+pct(cresc,0)+' sobre o ponto de partida':''});
@@ -1202,14 +1256,18 @@ function kpisHTML(p){
 
 /* ---------- trilha com gráfico ---------- */
 function trilhaHTML(p){
-  const n=nMeses(p),ih=idxHoje(p),fa=faseIdx(p),cols=n+1;
+  const n=nMeses(p),ih=idxHoje(p),fa=faseIdx(p),ant=mesesAntes(p),K=ant.length,cols=K+1+n,f0=faseIni(p);
   const est=k=>k<fa?'feita':k===fa?'atual':'prox',pre=k=>k<fa?'✓ ':'';
-  let fases='<div class="tp '+est(0)+'" style="grid-column:1">'+pre(0)+'Diagnóstico</div>'+
-    '<div class="tp '+est(1)+'" style="grid-column:2">'+pre(1)+'Estruturação</div>'+
-    '<div class="tp '+est(2)+'" style="grid-column:3">'+pre(2)+'Otimização</div>'+
-    '<div class="tp '+est(3)+'" style="grid-column:4 / span '+(n-2)+'">'+pre(3)+'Expansão</div>';
+  /* antes do plano: diagnóstico (cliente novo) ou o trabalho que já rodava; depois, cada mês na fase do plano */
+  let fases='<div class="tp '+(f0>1?'feita':est(0))+'" style="grid-column:1 / span '+(K+1)+'">'+(f0>1?'✓ Antes do plano':pre(0)+'Diagnóstico')+'</div>';
+  for(let i=0;i<n;){const k=faseIdxDoMes(p,i);let j=i;while(j+1<n&&faseIdxDoMes(p,j+1)===k)j++;
+    fases+='<div class="tp '+est(k)+'" style="grid-column:'+(K+2+i)+' / span '+(j-i+1)+'">'+pre(k)+FASES[k].nome+'</div>';i=j+1;}
   const base=p.baseline.fat;
-  let meses='<div class="tm t0" style="grid-column:1"><span class="tm-trk"><i class="lb'+(ih>=0?' on':'')+'"></i><span class="tm-node"></span></span>'+
+  let meses='';
+  ant.forEach((x,j)=>{meses+='<div class="tm pre" style="grid-column:'+(j+1)+'" title="Antes do plano: '+ymLongo(x.ym)+(x.fat!=null?', '+brl(x.fat)+' no Dash':'')+'">'+
+    '<span class="tm-trk">'+(j>0?'<i class="la pv"></i>':'')+'<i class="lb pv"></i><span class="tm-node"></span></span>'+
+    '<span class="tm-mes">'+ymCurto(x.ym)+'</span><span class="tm-v">'+(x.fat!=null?brlC(x.fat):'—')+'</span><span class="tm-pc">antes do plano</span></div>';});
+  meses+='<div class="tm t0" style="grid-column:'+(K+1)+'"><span class="tm-trk">'+(K?'<i class="la pv"></i>':'')+'<i class="lb'+(ih>=0?' on':'')+'"></i><span class="tm-node"></span></span>'+
     '<span class="tm-mes">Início</span><span class="tm-v">'+(base?brlC(base):'—')+'</span><span class="tm-pc">ponto de partida</span></div>';
   range(n).forEach(i=>{
     const st=statusMes(p,i),c=st.c,M=metaPlanejada(p,i),ym=ymAdd(p.inicio,i),hoje=i===ih,sel=i===S.mes;
@@ -1218,13 +1276,13 @@ function trilhaHTML(p){
     if(st.k==='futuro'){v=M?brlC(M):'—';pc=M?'meta':'meta a definir';}
     else if(st.k==='sem'){v='—';pc=i<ih?'sem números':'aguardando';}
     else{v=brlC(c.fat);pc=st.ratio!=null?pct(st.ratio,0)+(c.parcial?' no ritmo':' da meta'):'lançado';}
-    meses+='<button type="button" class="tm s-'+st.k+(sel?' sel':'')+(hoje?' hoje':'')+'" style="grid-column:'+(i+2)+'" data-act="mes" data-i="'+i+'" aria-pressed="'+sel+'" aria-label="Mês '+(i+1)+', '+ymLongo(ym)+': '+ST[st.k].l+', '+v+'">'+
+    meses+='<button type="button" class="tm s-'+st.k+(sel?' sel':'')+(hoje?' hoje':'')+'" style="grid-column:'+(K+2+i)+'" data-act="mes" data-i="'+i+'" aria-pressed="'+sel+'" aria-label="Mês '+(i+1)+', '+ymLongo(ym)+': '+ST[st.k].l+', '+v+'">'+
       '<span class="tm-trk"><i class="la'+(i<=ih?' on':'')+'"></i>'+(i<n-1?'<i class="lb'+(i<ih?' on':'')+'"></i>':'')+'<span class="tm-node">'+ST[st.k].i+'</span></span>'+
       '<span class="tm-mes">Mês '+(i+1)+' <small>· '+MES[+ym.split('-')[1]-1]+'</small>'+(hoje?'<em>hoje</em>':'')+'</span><span class="tm-v">'+v+'</span><span class="tm-pc">'+pc+'</span>'+
       (regs.length?'<span class="tm-nt">'+ic('msg')+regs.length+'</span>':'')+'</button>';
   });
-  const minCol=n>3?104:130;
-  return '<div class="sec-h"><h2>Trilha do projeto</h2><span class="aux">'+(ih<0?'Começa em '+ymNome(p.inicio):ih>=n?'Ciclo concluído':'Mês '+(ih+1)+' de '+n)+'</span></div>'+
+  const minCol=cols>5?104:130;
+  return '<div class="sec-h"><h2>Trilha do projeto</h2><span class="aux">'+(ih<0?'Começa em '+ymNome(p.inicio)+' de '+p.inicio.slice(0,4):ih>=n?'Ciclo concluído':'Mês '+(ih+1)+' de '+n)+'</span></div>'+
     '<section class="card trail-card"><div class="trail" id="trail"><div class="trk" id="trk" style="grid-template-columns:repeat('+cols+',minmax('+minCol+'px,1fr));min-width:'+(cols*minCol)+'px">'+fases+meses+'<div class="tchart" id="tchart"></div></div></div></section>';
 }
 function ajustarTrilha(keep){
@@ -1237,14 +1295,16 @@ function ajustarTrilha(keep){
 }
 function desenharGrafico(){
   const p=proj(),box=document.getElementById('tchart'),trk=document.getElementById('trk');if(!p||!box||!trk)return;
-  const n=nMeses(p),ih=idxHoje(p);
-  const cols=[...trk.querySelectorAll('.tm')],r0=trk.getBoundingClientRect(),W=Math.floor(r0.width);
-  const xs=cols.map(el=>{const r=el.getBoundingClientRect();return r.left-r0.left+r.width/2;});
+  const n=nMeses(p),ih=idxHoje(p),ant=mesesAntes(p),K=ant.length;
+  const todas=[...trk.querySelectorAll('.tm')],r0=trk.getBoundingClientRect(),W=Math.floor(r0.width);
+  const xa=todas.map(el=>{const r=el.getBoundingClientRect();return r.left-r0.left+r.width/2;});
+  /* colunas: meses antes do plano, início e meses do plano; xs[0] = início, xs[j] = mês j */
+  const cols=todas.slice(K),xs=xa.slice(K),xp=xa.slice(0,K);
   const base=p.baseline.fat>0?p.baseline.fat:null;
   const metas=[base].concat(range(n).map(i=>metaPlanejada(p,i)));
   const cs=[null].concat(range(n).map(i=>i<=ih?calc(p,i):null));
-  const head='<div class="tc-h"><b>Meta × realizado</b><span class="tc-l"><span><i class="lr"></i>Realizado</span><span><i class="lm"></i>Linha da meta</span></span></div>';
-  const vals=[];metas.forEach(v=>{if(v!=null)vals.push(v);});cs.forEach(c=>{if(c&&c.fat!=null)vals.push(c.fatProj);});
+  const head='<div class="tc-h"><b>Meta × realizado</b><span class="tc-l">'+(K?'<span><i class="lp"></i>Antes do plano</span>':'')+'<span><i class="lr"></i>Realizado</span><span><i class="lm"></i>Linha da meta</span></span></div>';
+  const vals=[];metas.forEach(v=>{if(v!=null)vals.push(v);});cs.forEach(c=>{if(c&&c.fat!=null)vals.push(c.fatProj);});ant.forEach(x=>{if(x.fat!=null)vals.push(x.fat);});
   if(!temMeta(p)&&vals.length<2){box.innerHTML=head+'<p style="font-size:13px;color:var(--muted);padding:18px 6px">A linha da meta aparece quando a meta for definida.</p>';return;}
   const mx=Math.max(...vals),mn=Math.min(...vals),step=niceStep(Math.max(mx-mn,mx*0.15)/2.5);
   const lo=Math.max(0,Math.floor(mn*0.96/step)*step),hi=Math.ceil(mx*1.06/step)*step||1;
@@ -1267,6 +1327,11 @@ function desenharGrafico(){
     if(gi===segs.length-1&&cp&&cp.parcial&&cp.fatProj!=null&&g[g.length-1][2]===ih)pts.push([xs[ih+1],Y(cp.fatProj)]);
     s+='<polygon fill="url(#gArea)" points="'+pts.map(a=>a[0]+','+a[1]).join(' ')+' '+pts[pts.length-1][0]+','+(H-B)+' '+pts[0][0]+','+(H-B)+'"/>';
   });
+  /* meses antes do plano: realizado do Dash, em cinza, ligado ao ponto de partida */
+  const pp=ant.map((x,j)=>x.fat!=null?[xp[j],Y(x.fat)]:null).filter(Boolean);
+  if(pp.length&&base)pp.push([xs[0],Y(base)]);
+  if(pp.length>1)s+='<polyline class="c-pre" points="'+pp.map(a=>a.join(',')).join(' ')+'"/>';
+  ant.forEach((x,j)=>{if(x.fat!=null)s+='<circle class="c-dpre" cx="'+xp[j]+'" cy="'+Y(x.fat)+'" r="4"/>';});
   const mp=metas.map((v,j)=>v!=null?[xs[j],Y(v)]:null).filter(Boolean);
   if(mp.length>1)s+='<polyline class="c-meta" points="'+mp.map(a=>a.join(',')).join(' ')+'"/>';
   metas.forEach((v,j)=>{if(v!=null&&j>0)s+='<circle class="c-dm" cx="'+xs[j]+'" cy="'+Y(v)+'" r="3.5"/>';});
@@ -1311,7 +1376,7 @@ function mesHTML(p,i){
     '<div><h2>Mês '+(i+1)+' · '+ymLongo(ym)+'</h2><div class="sub">'+FASES[fi].nome+(c&&c.parcial?' · parcial até o dia '+DIA:i>ih?' · previsto':'')+'</div></div></div>'+
     g+'<span class="grow"></span>'+(i<=ih?'<button type="button" class="btn so-gestor" data-act="lancar">'+ic('edit')+(c?'Editar números':'Lançar números')+'</button>':'')+'</div>';
   if(i>ih){
-    h+='<section class="card empty"><h3>Plano do mês '+(i+1)+'</h3><p>'+(nec&&(nec.base>0||nec.rec>0)?'O que a meta pede: o que já entra, a recompra e as vendas novas pelo funil.':'O que a meta pede, calculado pelo funil.')+'</p>'+(nec?needChips(p,nec,1):'<p>Defina a meta para ver o plano.</p>')+'</section>';
+    h+='<section class="card empty"><h3>Plano do mês '+(i+1)+'</h3>'+(nec?'<p class="frase">'+planoFrase(p,nec)+'</p>':'<p>O que a meta pede, calculado pelo funil.</p>')+(nec?needChips(p,nec,1):'<p>Defina a meta para ver o plano.</p>')+'</section>';
   } else if(!c){
     h+='<section class="card empty"><h3>Sem números de '+ymNome(ym)+'</h3><p>Lance investimento, funil e faturamento para a tela ler o mês.</p>'+(nec?needChips(p,nec,fracMes(p,i)):'')+'<button type="button" class="btn so-gestor" data-act="lancar">'+ic('edit')+'Lançar números</button></section>';
   } else {
@@ -1537,7 +1602,7 @@ function faseHTML(p){
    Diálogo: projeto e meta
    ========================================================= */
 const dlg=$('#dlg'),dConf=$('#dlgConf');
-let CFG=null,CFG_NOVO=false,MES_I=null,CONF_FN=null;
+let CFG=null,CFG_NOVO=false,MES_I=null,CONF_FN=null,PUXA_MSG=null,PUXA_ANTES=null,PLANO_LINHA=0;
 function getPath(o,path){return path.split('.').reduce((a,k)=>a==null?a:a[k],o);}
 function setPath(o,path,v){const ks=path.split('.');let a=o;for(let j=0;j<ks.length-1;j++)a=a[ks[j]];a[ks[ks.length-1]]=v;}
 function abrirConfig(novo){
@@ -1547,6 +1612,7 @@ function abrirConfig(novo){
   CFG._ligOrig=novo?null:ligKey(CFG);
   CFG._funilOrig=novo?null:CFG.funil.slice();
   CFG._tipoOrig=novo?null:CFG.tipo;
+  PUXA_MSG=null;PUXA_ANTES=null;PLANO_LINHA=0;
   dlg.className='';
   montarCfg();
   dlg.showModal();$('#cGes').focus();
@@ -1566,9 +1632,10 @@ function montarCfg(){
         (E?'':'<label class="lf" for="cAu">Cliente no Auditor<input id="cAu" data-f="auditorCliente" type="text" list="audNomes" maxlength="120" placeholder="Nome do cliente no Auditor"><datalist id="audNomes">'+CTX.auditorNomes.map(x=>'<option value="'+esc(x)+'"></option>').join('')+'</datalist></label>')+'</div>'+
         '<div class="hint">'+(E?'O faturamento e os pedidos de cada mês vêm do Dash (integração da loja). Sessões, carrinho e checkout são lançados em Números do mês. E-commerce não usa o Auditor.':'O faturamento de cada mês vem do Dash. O tempo de resposta, os leads sem resposta e as objeções vêm do Auditor.')+'</div>'+
         '<div class="rw">'+fld('cIni','Mês 1 (início das campanhas)','inicio','month')+
+        '<label class="lf" for="cFi">Fase no mês 1<select id="cFi" data-f="faseInicio"><option value="">Estruturação (novo)</option><option value="otim">Otimização (já rodando)</option><option value="expa">Expansão (já rodando)</option></select></label>'+
         '<label class="lf" for="cFase">Fase atual<select id="cFase" data-f="faseAtual">'+FASES.map(f=>'<option value="'+f.key+'">'+f.nome+'</option>').join('')+'</select></label>'+
-        '<label class="lfc" for="cExt"><input id="cExt" type="checkbox" data-f="estendido"> Projetar 6 meses</label></div></fieldset>'+
-      '<fieldset><legend>Ponto de partida</legend><div class="rw">'+fld('cBf','Faturamento por mês (R$)','baseline.fat','number','min="0"')+fld('cBv',E?'Pedidos por mês':'Vendas por mês','baseline.vendas','number','min="0"')+(E?'':fld('cBl','Leads por mês','baseline.leads','number','min="0"'))+fld('cBi','Mídia por mês (R$)','baseline.inv','number','min="0"')+'</div><div class="hint" id="cfgBase"></div></fieldset>'+
+        '<label class="lfc" for="cExt"><input id="cExt" type="checkbox" data-f="estendido"> Projetar 6 meses</label></div><div class="hint" id="cfgFase"></div></fieldset>'+
+      '<fieldset><legend>Ponto de partida</legend><div class="puxa"><button type="button" class="btn ghost" data-act="puxarBase">'+ic('trend')+'Usar os últimos 3 meses</button><span class="hint" id="cfgPuxa"></span></div><div class="rw">'+fld('cBf','Faturamento por mês (R$)','baseline.fat','number','min="0"')+fld('cBv',E?'Pedidos por mês':'Vendas por mês','baseline.vendas','number','min="0"')+(E?'':fld('cBl','Leads por mês','baseline.leads','number','min="0"'))+fld('cBi','Mídia por mês (R$)','baseline.inv','number','min="0"')+'</div><div class="hint" id="cfgBase"></div></fieldset>'+
       '<fieldset><legend>Meta</legend><div class="rw">'+fld('cMf','Faturamento no mês 3 (R$)','meta.fat','number','min="0"')+fld('cM6','Faturamento no mês 6 (R$)','meta.fat6','number','min="0"')+fld('cMt','Ticket médio alvo (R$)','meta.ticket','number','min="0"')+
         (E?fld('cMo','ROAS alvo das vendas novas','meta.roas','number','min="0" step="0.1"'):fld('cMc','CPL alvo (R$)','meta.cpl','number','min="0" step="0.01"')+fld('cMr','Tempo de resposta alvo (min)','meta.tResp','number','min="1" max="1440" step="1"'))+'</div>'+
         '<div class="hint">'+(E?'ROAS alvo é quanto as vendas novas da mídia faturam por real a mais investido: 4 quer dizer R$ 4 vendidos para cada R$ 1. ':'')+'A meta de cada mês sobe em linha reta do ponto de partida até a meta do mês 3. Sem meta do mês 6, a tela repete o crescimento dos 3 primeiros meses.</div></fieldset>'+
@@ -1614,6 +1681,12 @@ function renderCfgPrev(){
       :num(p.meta.recPct)>0?'Informe quantas vezes por ano quem volta compra (2 ou mais) para a recompra entrar no plano. '
       :'Sem recompra no plano. Com a parte que volta e as compras por ano, a recompra dos clientes novos entra na meta dos meses seguintes. ')+
     (s<1?'Das vendas novas, <b>'+pct(s,0)+'</b> vêm da mídia; o resto (indicação, orgânico, loja) não pede mídia.':'Vazio em vendas da mídia vale 100%.');
+  const fh=$('#cfgFase'),f0=faseIni(p);
+  const adiante=/^\d{4}-\d{2}$/.test(p.inicio||'')?ymDiff(YM_HOJE,p.inicio):0;
+  if(fh)fh.innerHTML=(adiante>2?'<span style="color:var(--warn)">Mês 1 em <b>'+ymLongo(p.inicio).toLowerCase()+'</b>, daqui a '+adiante+' meses: confira o ano. Até lá a tela não tem mês do plano para ler do Dash.</span><br>':'')+(f0>1?'Trabalho já rodando: o mês 1 começa em <b>'+FASES[f0].nome+'</b>'+(f0<3?' e o mês 2 em diante em Expansão':'')+'. Use o mês atual como mês 1 e puxe o ponto de partida dos últimos 3 meses.'
+    :'Cliente novo: mês 1 Estruturação, mês 2 Otimização e mês 3 em diante Expansão.');
+  const px=$('#cfgPuxa');
+  if(px)px.innerHTML=PUXA_MSG||(p.baseOrigem?'Ponto de partida: '+esc(p.baseOrigem)+'.':'Preenche faturamento'+(E?' e pedidos':', vendas, leads e as conversões do funil')+' com a média dos 3 meses fechados antes do mês 1 ('+(E?'Dash':'Dash e Auditor')+').');
   if(tab)tab.innerHTML='';
   const vazio=t=>{box.innerHTML='<h3>Os números que buscaremos</h3><p style="font-size:13px;color:var(--muted);margin-top:8px">'+t+'</p>';};
   if(!temMeta(p))return vazio('Preencha a meta do mês 3 para ver '+V.vendasMin+', '+V.topoMin+' e mídia necessários.');
@@ -1655,21 +1728,108 @@ function renderCfgPrev(){
   } else h+='<div class="hint">Com a mídia, '+V.topoMin+' e '+V.vendasMin+' de hoje no ponto de partida, a tela compara o plano com os números atuais.</div>';
   box.innerHTML=h;
   if(!tab)return;
-  /* plano mês a mês: meta = já entra + recompra + vendas novas */
-  let tr='';
+  /* plano mês a mês em forma de conta: meta = já entra + recompra + vendas novas; mídia do mês = mídia de hoje + mídia nova */
+  let tr='';const li=S[clamp(PLANO_LINHA,0,n-1)]?clamp(PLANO_LINHA,0,n-1):0;
   for(let i=0;i<n;i++){const x=S[i];if(!x)continue;
-    tr+='<tr><td>Mês '+(i+1)+'<small>'+ymNome(ymAdd(ini,i))+'</small></td><td><b>'+brlC(x.fat)+'</b></td><td>'+brlC(x.base)+'</td><td>'+(x.rec>0.5?brlC(x.rec):'—')+'</td>'+
-      '<td>'+int(x.novos)+'<small>'+brlC(x.novas)+(s<1?' · '+int(x.vendasMidia)+' da mídia':'')+'</small></td>'+
-      '<td>'+int(x.leads)+(!E&&x.baseLeads>0?'<small>+'+int(x.leadsMidia)+' novos</small>':'')+'</td>'+
-      '<td>'+(x.inv!=null?brlC(x.inv):'—')+(x.inv!=null&&x.baseInv>0?'<small>+'+brlC(x.invNova)+' nova</small>':'')+'</td>'+
-      '<td>'+(x.roas?x1(x.roas):'—')+'</td></tr>';}
+    tr+='<tr data-act="planoLinha" data-i="'+i+'"'+(i===li?' class="sel"':'')+'><td><button type="button" class="lnk" data-act="planoLinha" data-i="'+i+'" aria-pressed="'+(i===li)+'">Mês '+(i+1)+'</button><small>'+ymCurto(ymAdd(ini,i))+' · '+FASES[faseIdxDoMes(p,i)].nome+'</small></td>'+
+      '<td><b>'+brlC(x.fat)+'</b></td><td>'+brlC(x.base)+'</td><td>'+(x.rec>0.5?brlC(x.rec):'—')+'</td>'+
+      '<td>'+(x.novas>0.5?brlC(x.novas)+'<small>'+int(x.novos)+' × '+brl(x.ticket)+(s<1?' · '+pct(s,0)+' da mídia':'')+'</small>':'—<small>meta já coberta</small>')+'</td>'+
+      '<td>'+(x.invNova!=null?brlC(x.invNova):'—')+'<small>'+(x.invNova==null?'informe o '+(E?'ROAS':'CPL'):x.novas<0.5?'sem vendas novas':E?brlC(x.novasMidia)+' ÷ ROAS '+roasTxt(p.meta.roas):int(x.leadsMidia)+' leads × '+brl2(p.meta.cpl))+'</small></td>'+
+      '<td><b>'+(x.inv!=null?brlC(x.inv):'—')+'</b><small>'+(x.inv==null?'':x.baseInv>0?brlC(x.baseInv)+' de hoje + nova':'só a nova')+(x.roas?' · ROAS '+x1(x.roas):'')+'</small></td>'+
+      '<td>'+int(x.leads)+'<small>'+(E?'para '+int(x.vendas)+' pedidos':x.baseLeads>0?int(x.baseLeads)+' de hoje + '+int(x.leadsMidia):'só os novos')+'</small></td></tr>';}
   const notas=[],sob=S.slice(0,n).findIndex(x=>x&&x.sobra>0.5);
   if(sob>=0)notas.push('No mês '+(sob+1)+', o que já entra e a recompra já cobrem a meta: o plano não pede vendas novas.');
   if(rc){const pr=S.slice(0,n).findIndex(x=>x&&x.rec>0.5);if(pr<0)notas.push('A 1ª recompra dos clientes do mês 1 cai no mês '+(1+Math.max(1,Math.round(12/rc.n)))+', depois do período '+(p.estendido?'do projeto':'de 3 meses')+'.');}
   notas.push('Dá para trocar a meta de um mês em Números do mês.');
-  tab.innerHTML='<fieldset class="cfg-tab"><legend>Plano mês a mês</legend><div style="overflow-x:auto"><table><thead><tr>'+
-    ['Mês','Meta','Já entra','Recompra',E?'Pedidos novos':'Vendas novas',V.topo,'Mídia','ROAS'].map(c=>'<th>'+c+'</th>').join('')+
-    '</tr></thead><tbody>'+tr+'</tbody></table></div><div class="hint">'+notas.join(' ')+'</div></fieldset>';
+  const op=o=>'<i class="op">'+o+'</i>';
+  tab.innerHTML='<fieldset class="cfg-tab"><legend>Plano mês a mês</legend><div style="overflow-x:auto"><table><thead>'+
+    '<tr class="grp"><th></th><th colspan="4">Faturamento do mês</th><th colspan="2">Mídia</th><th>'+(E?'Site':'Leads')+'</th></tr><tr>'+
+    ['Mês','Meta',op('=')+'Já entra',op('+')+'Recompra',op('+')+(E?'Pedidos novos':'Vendas novas'),'Mídia nova','Mídia do mês',E?'Sessões':'Leads do mês'].map(c=>'<th>'+c+'</th>').join('')+
+    '</tr></thead><tbody>'+tr+'</tbody></table></div>'+
+    '<div class="plano-ler"><span>Como ler o mês '+(li+1)+'</span>'+planoFrase(p,S[li])+'</div>'+
+    '<div class="hint">Clique em um mês da tabela para ler a conta dele. '+notas.join(' ')+'</div></fieldset>';
+}
+/* Usar os últimos 3 meses: média dos meses fechados antes do mês 1 no Dash (faturamento e vendas) e no Auditor (leads e conversões).
+   Só preenche quando o gestor clica; dá para editar e desfazer. A mídia não está no banco: o gestor digita. */
+function mostrarCfgCampos(){
+  dlg.querySelectorAll('[data-f^="baseline."]').forEach(el=>{const v=getPath(CFG,el.dataset.f);el.value=v==null?'':v;});
+  renderFunilEditor();renderCfgPrev();
+}
+async function puxarBase(){
+  const c=CFG;if(!c)return;
+  const E=ecom(c),V=VOC(c),btn=dlg.querySelector('[data-act="puxarBase"]'),px=$('#cfgPuxa');
+  if(!c.adAccount){PUXA_MSG='<span style="color:var(--warn)">Escolha o cliente no Dash (acima) para puxar os números.</span>';renderCfgPrev();return;}
+  if(btn){if(btn.disabled)return;btn.disabled=true;}
+  const aud=E?'':String(c.auditorCliente||'').trim();
+  if(px)px.textContent='Lendo o Dash'+(aud?' e o Auditor':'')+'…';
+  const ini=/^\d{4}-\d{2}$/.test(c.inicio||'')?c.inicio:YM_HOJE;
+  /* os 3 meses antes do mês 1; se o mês 1 ainda não chegou, os 3 últimos meses fechados */
+  const b=ymDiff(ini,YM_HOJE)>=0?ymAdd(ini,-1):ymAdd(YM_HOJE,-1),a=ymAdd(b,-2);
+  try{
+    const qs=[supabase.rpc('dashboard_faturamento_projeto',{p_cliente:c.adAccount,p_inicio:a,p_fim:b})];
+    if(aud)qs.push(supabase.from('projeto_auditor_mes').select('mes,leads_campanha,respondidos,agendados,fechados').eq('auditor_cliente',aud).gte('mes',dataDeYm(a)).lte('mes',dataDeYm(b)));
+    const [rd,ra]=await Promise.all(qs);
+    if(CFG!==c||!dlg.open)return;
+    if(rd.error)throw rd.error;
+    const ym=r=>String(r.mes||'').slice(0,7);
+    const dash=(Array.isArray(rd.data)?rd.data:[]).filter(r=>!r.mes_em_andamento&&num(r.faturamento)!=null&&ym(r)>=a&&ym(r)<=b).sort((x,y)=>ym(x).localeCompare(ym(y)));
+    const auds=ra&&!ra.error&&Array.isArray(ra.data)?ra.data:[];
+    if(!dash.length){PUXA_MSG='<span style="color:var(--warn)">O Dash não tem faturamento fechado de '+ymCurto(a)+' a '+ymCurto(b)+' para este cliente. Nada foi mudado; preencha à mão.</span>';return;}
+    const med=v=>{const z=v.filter(x=>x!=null);return z.length?z.reduce((s,x)=>s+x,0)/z.length:null;};
+    const vDash=Object.fromEntries(dash.map(r=>[ym(r),num(r.vendas)]));
+    const fat=med(dash.map(r=>num(r.faturamento)));
+    let vendas=med(dash.map(r=>num(r.vendas))),vOrig='Dash';
+    if(vendas==null&&auds.length){vendas=med(auds.map(r=>num(r.fechados)));vOrig='Auditor';}
+    const leads=aud&&auds.length?med(auds.map(r=>num(r.leads_campanha))):null;
+    /* conversões do funil medidas como a tela mede o realizado: etapas do Auditor; última etapa = vendas do Dash, senão fechados */
+    let conv=null;
+    if(aud&&auds.length){
+      const L=c.funil.length,fs=auds.map(r=>funilAuto(c,{aud:r,vendas:vDash[ymDeData(r.mes)]!=null?vDash[ymDeData(r.mes)]:null}));
+      const known=range(L).filter(k=>fs.some(f=>f[k]!=null));conv=c.meta.conv.slice();let mud=false;
+      for(let j=0;j<known.length-1;j++){
+        const x=known[j],y=known[j+1];let sx=0,sy=0;
+        fs.forEach(f=>{if(f[x]!=null&&f[y]!=null){sx+=f[x];sy+=f[y];}});
+        if(!(sx>0&&sy>0))continue;
+        /* etapa sem número no meio: as conversões alvo dela mudam na mesma proporção */
+        let alvo=1;for(let k=x;k<y;k++)alvo*=convAlvo(c,k);
+        const fator=Math.pow(Math.min(1,sy/sx)/alvo,1/(y-x));
+        for(let k=x;k<y;k++){conv[k]=clamp(Math.round(convAlvo(c,k)*fator*10000)/10000,0.001,1);mud=true;}
+      }
+      if(!mud)conv=null;
+    }
+    PUXA_ANTES={baseline:Object.assign({},c.baseline),conv:c.meta.conv.slice(),baseOrigem:c.baseOrigem||''};
+    c.baseline.fat=Math.round(fat);
+    if(vendas!=null)c.baseline.vendas=Math.round(vendas);
+    if(leads!=null)c.baseline.leads=Math.round(leads);
+    if(conv)c.meta.conv=conv;
+    const de=ym(dash[0]),ate=ym(dash[dash.length-1]),usouAud=!!(leads!=null||conv||vOrig==='Auditor');
+    c.baseOrigem='Média de '+(de===ate?ymCurto(de):ymCurto(de)+' a '+ymCurto(ate))+' no Dash'+(usouAud?' e no Auditor':'');
+    const tk=vendas>0?fat/vendas:null;
+    PUXA_MSG='Puxado ('+esc(c.baseOrigem.charAt(0).toLowerCase()+c.baseOrigem.slice(1))+'): <b>'+brl(fat)+'</b> por mês'+(vendas!=null?', <b>'+int(vendas)+'</b> '+V.vendasMin+(vOrig==='Auditor'?' (fechados no Auditor)':''):'')+
+      (tk?', ticket <b>'+brl(tk)+'</b>':'')+(leads!=null?', <b>'+int(leads)+'</b> leads':'')+(conv?' e as conversões do funil':'')+'. '+
+      (dash.length<3?'O Dash só tem '+dash.length+(dash.length===1?' mês fechado':' meses fechados')+' nesse período. ':'')+
+      (aud&&!auds.length?'O Auditor não tem esses meses; leads e conversões ficaram como estavam. ':'')+
+      'A mídia não está no banco: digite a média de mídia desses meses. <button type="button" class="lnk" data-act="desfazerBase">Desfazer</button>';
+    mostrarCfgCampos();return;
+  }catch(e){
+    if(CFG!==c)return;
+    PUXA_MSG='<span style="color:var(--warn)">Não deu para ler o Dash agora ('+esc(erroMsg(e))+'). Nada foi mudado.</span>';
+  }finally{
+    if(btn)btn.disabled=false;
+    if(CFG===c&&dlg.open)renderCfgPrev();
+  }
+}
+function desfazerBase(){
+  if(!CFG||!PUXA_ANTES)return;
+  CFG.baseline=PUXA_ANTES.baseline;CFG.meta.conv=PUXA_ANTES.conv;CFG.baseOrigem=PUXA_ANTES.baseOrigem;
+  PUXA_ANTES=null;PUXA_MSG='Desfeito: o ponto de partida e as conversões voltaram ao que estavam.';
+  mostrarCfgCampos();
+}
+/* cliente com o trabalho rodando: mês 1 no mês atual (projeto novo) e fase atual pelo menos na fase do mês 1 */
+function ajustarFaseIni(){
+  const k=faseIni(CFG);if(k<=1)return;
+  if(CFG_NOVO&&CFG.inicio===ymAdd(YM_HOJE,1)){CFG.inicio=YM_HOJE;const el=$('#cIni');if(el)el.value=YM_HOJE;}
+  if(faseIdx(CFG)<k){CFG.faseAtual=FASES[k].key;const el=$('#cFase');if(el)el.value=CFG.faseAtual;}
 }
 /* média do Dash nos meses antes do início, para ajudar a preencher o ponto de partida */
 function baseDash(p){
@@ -1855,6 +2015,9 @@ document.addEventListener('click',e=>{
     case 'confNao':CONF_FN=null;dConf.close();break;
     case 'fechar':dlg.close();break;
     case 'salvarCfg':salvarCfg();break;
+    case 'puxarBase':puxarBase();break;
+    case 'desfazerBase':desfazerBase();break;
+    case 'planoLinha':PLANO_LINHA=+b.dataset.i||0;renderCfgPrev();break;
     case 'addEtapa':{const L=CFG.funil.length;CFG.funil.splice(L-1,0,'Nova etapa');CFG.meta.conv.splice(L-1,0,0.5);renderFunilEditor();renderCfgPrev();break;}
     case 'rmEtapa':{const k=+b.dataset.k;CFG.meta.conv[k-1]=(CFG.meta.conv[k-1]||1)*(CFG.meta.conv[k]||1);CFG.meta.conv.splice(k,1);CFG.funil.splice(k,1);renderFunilEditor();renderCfgPrev();break;}
     case 'salvarMes':salvarMes();break;
@@ -1901,11 +2064,15 @@ document.addEventListener('change',e=>{
   if(t.id==='cTipo'){trocarTipo(t.value);return;}
   if(t.id==='cfgPreset'&&t.value){const pr=presetsDe(CFG.tipo)[t.value];if(!pr)return;CFG.funil=pr.funil.slice();CFG.meta.conv=pr.conv.slice();renderFunilEditor();renderCfgPrev();return;}
   if(t.id==='cExt'){CFG.estendido=t.checked;renderCfgPrev();return;}
+  if(t.id==='cFi'){CFG.faseInicio=t.value||null;ajustarFaseIni();renderCfgPrev();return;}
   if(t.tagName==='SELECT'&&t.dataset.f&&dlg.open){setPath(CFG,t.dataset.f,t.value);renderCfgPrev();return;}
 });
 document.addEventListener('input',e=>{
   const t=e.target;if(!dlg.open)return;
-  if(t.dataset.f&&t.type!=='checkbox'){setPath(CFG,t.dataset.f,t.type==='number'?num(t.value):t.value);renderCfgPrev();return;}
+  if(t.dataset.f&&t.type!=='checkbox'){setPath(CFG,t.dataset.f,t.type==='number'?num(t.value):t.value);
+    /* mexeu à mão no que foi puxado: a origem passa a dizer isso */
+    if(/^baseline\.(fat|vendas|leads)$/.test(t.dataset.f)&&CFG.baseOrigem&&!/ajustad/.test(CFG.baseOrigem)){CFG.baseOrigem+=', ajustada à mão';PUXA_MSG=null;}
+    renderCfgPrev();return;}
   if(t.dataset.st!=null){CFG.funil[+t.dataset.st]=t.value;$('#cfgPreset').value=presetAtual();renderCfgPrev();return;}
   if(t.dataset.cv!=null){const v=num(t.value);CFG.meta.conv[+t.dataset.cv]=v!=null?clamp(v,0.1,100)/100:null;renderCfgPrev();return;}
   if(t.dataset.pr!=null){const el=document.getElementById('ex_'+t.dataset.pr);if(el)el.textContent=exemploParam(proj(),t.dataset.pr,num(t.value));return;}
