@@ -237,7 +237,8 @@ svg text{font-family:var(--font)}
 .dif-v span{font-size:15px;font-weight:700;margin-left:8px;letter-spacing:0}
 .wf-wrap{margin-top:-4px}
 .wf{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:10px}
-@media (max-width:640px){.wf-wrap{overflow-x:auto;padding:0 8px 6px}.wf{min-width:430px}}
+.wf.wf6{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media (max-width:640px){.wf-wrap{overflow-x:auto;padding:0 8px 6px}.wf{min-width:430px}.wf.wf6{min-width:520px}}
 .wf-plot{position:relative;height:160px;border-bottom:1px solid var(--line2)}
 .wf-bar{position:absolute;left:20%;right:20%;border-radius:7px;min-height:3px}
 .wf-bar.meta{background:#3a3a41}
@@ -749,12 +750,15 @@ function temDados(d){return !!d&&(num(d.fat)!=null||(d.f&&num(d.f[0])!=null));}
 function calc(p,i){
   const d=dadosMes(p,i);if(!temDados(d))return null;
   const L=p.funil.length,f=p.funil.map((_,k)=>num(d.f&&d.f[k]));
-  const leads=f[0],vendas=f[L-1],fat=num(d.fat),inv=num(d.inv),frac=fracMes(p,i);
+  /* fv = fim do funil; vendas = pedidos/vendas do mês (no e-commerce com funil da Meta, os pedidos da loja) */
+  const fv=f[L-1],fMeta=!!d.fMeta,vendas=fMeta&&num(d.vendas)!=null?num(d.vendas):fv;
+  const leads=f[0],fat=num(d.fat),inv=num(d.inv),frac=fracMes(p,i);
   /* faturamento automático do Dash: ritmo pelo último dia que o sistema mandou (ate_dia), não pelo dia de hoje */
   const ff=d.fatFrac!=null?d.fatFrac:frac;
-  return {inv,leads,vendas,fat,f,frac,parcial:frac<1,fatFrac:ff,fatParcial:ff<1,fatDia:d.fatDia||DIA,
+  /* ROAS do mês em andamento: faturamento no ritmo do Dash (ate_dia) ÷ mídia no ritmo da Meta (até hoje) */
+  return {inv,leads,vendas,fv,fMeta,fat,f,frac,parcial:frac<1,fatFrac:ff,fatParcial:ff<1,fatDia:d.fatDia||DIA,
     cpl:inv>0&&leads>0?inv/leads:null,ticket:vendas>0&&fat!=null?fat/vendas:null,
-    convTotal:leads>0&&vendas!=null?vendas/leads:null,roas:inv>0&&fat!=null?fat/inv:null,
+    convTotal:leads>0&&fv!=null?fv/leads:null,roas:inv>0&&fat!=null?(fat/ff)/(inv/frac):null,
     cac:inv>0&&vendas>0?inv/vendas:null,fatProj:fat!=null?fat/ff:null};
 }
 function etapas(p,c){
@@ -795,9 +799,14 @@ function decompor(p,i,c){
   if(!(c.leads>0)||!(c.vendas>0)||!(R>0)||steps.some(s=>!(s.real>0)))return {erro:true,R,M,gap:R-M,etapa:steps.find(s=>!(s.real>0))};
   if(ecom(p)||!(nec.fora>0.5)){
     /* e-commerce (o funil do site é o total) ou projeto sem ponto de partida, recompra e outras origens: tudo passa pelo funil */
-    const w=logmean(R,M),L=c.leads/c.frac,t=c.fat/c.vendas;
+    /* funil da Meta: ele explica o faturamento das compras da Meta (compras × ticket da loja); o resto do faturamento fica em Fora da Meta */
+    const L=c.leads/c.frac,t=c.fat/c.vendas,Fm=c.fMeta?c.fv/c.frac*t:R;
+    if(!(Fm>0))return {erro:true,semCompras:true,R,M,gap:R-M};
+    const w=logmean(Fm,M);
     const passos=steps.map(s=>({nome:s.de+' → '+s.para,ef:w*Math.log(s.real/s.alvo)}));
-    return {R,M,gap:R-M,midia:w*Math.log(L/nec.leads),comercial:passos.reduce((a,b)=>a+b.ef,0),oferta:w*Math.log(t/nec.ticket),passos};
+    const o={R,M,gap:R-M,midia:w*Math.log(L/nec.leads),comercial:passos.reduce((a,b)=>a+b.ef,0),oferta:w*Math.log(t/nec.ticket),passos};
+    if(c.fMeta){o.comMeta=true;o.Fm=Fm;o.fora=R-Fm;}
+    return o;
   }
   /* leads com ponto de partida: só os leads novos (acima dos de hoje) passam pelo funil, no ticket alvo.
      O resto do faturamento (o que já entrava, a recompra, outras origens e a diferença de ticket) fica na parte Base. */
@@ -900,7 +909,7 @@ function orientacoes(p,i){
     const g=gargalo(etapas(p,c));
     if(g){
       comercialRuim=true;
-      const tk=c.ticket||ticketAlvo(p)||0,extra=(c.vendas*(g.alvo/g.real)-c.vendas)/c.frac;
+      const tk=c.ticket||ticketAlvo(p)||0,extra=(c.fv*(g.alvo/g.real)-c.fv)/c.frac;
       add(g.ratio<0.7?'critico':'atencao',V.area,'Gargalo em '+g.de+' → '+g.para,
         pct(g.real)+' contra meta de '+pct(g.alvo)+'. Na meta, seriam +'+int(extra)+' '+V.vendasMin+(tk?' (≈ '+brlC(extra*tk)+')':'')+'.',(E?ACAO_ETAPA_E:ACAO_ETAPA)[g.pos]);
     }
@@ -1037,7 +1046,7 @@ async function carregarTudo(){
     supabase.from('projeto_projetos').select('*').eq('cliente_id',CLIENTE_ID).maybeSingle(),
     supabase.from('projeto_parametros').select('chave,valor'),
     supabase.from('usuarios').select('user_id,user_nome'),
-    supabase.from('dashboard_ad_accounts').select('ad_accounts_id,account_name').order('account_name'),
+    supabase.from('dashboard_ad_accounts').select('ad_accounts_id,account_name,fb_ad_account_id').order('account_name'),
     supabase.from('projeto_auditor_mes').select('auditor_cliente').limit(5000)
   ]);
   for(const r of [cli,pr,par])if(r.error)throw {tipo:'leitura',msg:r.error.message};
@@ -1066,7 +1075,7 @@ async function carregarTudo(){
   await lerFontes(p);
 }
 function deAnotacao(a){return {id:a.id,tipo:a.tipo,txt:a.texto,int:!!a.interno,autor:CTX.usuarios[a.criado_por]||'',em:a.criado_em};}
-async function lerFontes(p){await Promise.all([lerPorta(p),lerAuditor(p)]);montarMeses(p);}
+async function lerFontes(p){await Promise.all([lerPorta(p),lerAuditor(p),lerMeta(p)]);montarMeses(p);}
 
 /* faturamento: porta só de leitura do Dash. Se a leitura falhar, usa a última lida, com aviso; nunca zero. */
 const PORTA_CACHE='visi.projeto.porta.';
@@ -1097,6 +1106,49 @@ async function lerAuditor(p){
   /* o espelho roda às 7h e às 19h: mais de um dia sem gravar quer dizer que pelo menos duas rodadas falharam (ou o cliente saiu do Auditor) */
   CTX.auditor={estado:rows.length?'ok':'vazio',rows,atualizadoEm:em,velho:rows.length>0&&!isNaN(t)&&Date.now()-t>AUD_VELHO_MS};
 }
+/* mídia: gasto e funil do mês lidos na Meta do mesmo jeito que o Dashboard lê (token pela função dashboard_meta_token, só leitura).
+   O token fica só na memória durante a leitura; o cache deste navegador guarda só os números. Se a leitura falhar, usa a última lida, com aviso; nunca zero. */
+const META_CACHE='visi.projeto.meta.',META_API='https://graph.facebook.com/v19.0/';
+function contaMeta(adAccount){
+  const c=(CTX.contas||[]).find(x=>x.ad_accounts_id===adAccount),id=c&&c.fb_ad_account_id?String(c.fb_ad_account_id).trim():'';
+  return !id?'':/^act_/.test(id)?id:'act_'+id;
+}
+function metaAcao(lst,tipo){const a=Array.isArray(lst)?lst.find(x=>x&&x.action_type===tipo):null;return a?num(a.value):null;}
+function metaErro(e){const m=String((e&&e.message)||e||'erro desconhecido').replace(/[A-Za-z0-9_-]{40,}/g,'…');return m.length>160?m.slice(0,157)+'…':m;}
+/* um pedido à Meta por leitura: uma linha por mês (time_increment=monthly) de a até b, cortado no dia de hoje */
+async function metaMeses(act,a,b){
+  const fimMes=ym=>ym+'-'+pad(diasNoMes(ym)),hoje=YM_HOJE+'-'+pad(DIA);
+  const since=a+'-01',until=fimMes(b)<hoje?fimMes(b):hoje;
+  if(since>until)return [];
+  const {data,error}=await supabase.rpc('dashboard_meta_token');
+  if(error)throw error;
+  const tk=(Array.isArray(data)?data[0]:data)||{};
+  if(!tk.token)throw new Error('o acesso à Meta não está disponível');
+  const q=new URLSearchParams({fields:'spend,actions',level:'account',time_increment:'monthly',time_range:JSON.stringify({since,until}),limit:'50',access_token:tk.token});
+  const r=await fetch(META_API+encodeURIComponent(act)+'/insights?'+q.toString());
+  const j=await r.json().catch(()=>null);
+  if(!r.ok||!j||j.error)throw new Error((j&&j.error&&j.error.message)||('a Meta respondeu '+r.status));
+  return (Array.isArray(j.data)?j.data:[]).map(x=>({mes:String(x.date_start||'').slice(0,7),gasto:num(x.spend),
+    sess:metaAcao(x.actions,'landing_page_view'),carrinho:metaAcao(x.actions,'offsite_conversion.fb_pixel_add_to_cart'),
+    checkout:metaAcao(x.actions,'offsite_conversion.fb_pixel_initiate_checkout'),compras:metaAcao(x.actions,'offsite_conversion.fb_pixel_purchase')}))
+    .filter(x=>/^\d{4}-\d{2}$/.test(x.mes));
+}
+async function lerMeta(p){
+  CTX.meta={estado:'off',rows:[]};
+  const act=p.adAccount?contaMeta(p.adAccount):'';
+  if(!act){if(p.adAccount)CTX.meta.estado='semConta';return;}
+  const a=p.inicio,b=ymAdd(p.inicio,MESES_PROJ-1);
+  if(!/^\d{4}-\d{2}$/.test(a||'')||ymDiff(YM_HOJE,a)>0){CTX.meta.estado='futuro';return;} /* o mês 1 ainda não chegou: nada a ler */
+  const chave=META_CACHE+act;
+  try{
+    const rows=await metaMeses(act,a,b);
+    CTX.meta={estado:'ok',rows,lidoEm:new Date().toISOString()};
+    try{localStorage.setItem(chave,JSON.stringify({rows,lidoEm:CTX.meta.lidoEm}));}catch(e){}
+  }catch(e){
+    let c=null;try{c=JSON.parse(localStorage.getItem(chave)||'null');}catch(_){}
+    CTX.meta=c&&Array.isArray(c.rows)?{estado:'cache',rows:c.rows,lidoEm:c.lidoEm,msg:metaErro(e)}:{estado:'erro',rows:[],msg:metaErro(e)};
+  }
+}
 function montarMeses(p){
   Object.values(p.meses).forEach(d=>{d.auto={};});
   (CTX.porta.rows||[]).forEach(r=>{
@@ -1109,9 +1161,17 @@ function montarMeses(p){
     }
   });
   (CTX.auditor.rows||[]).forEach(r=>{const ym=ymDeData(r.mes);mesDe(p,ym).auto.aud=r;});
+  ((CTX.meta&&CTX.meta.rows)||[]).forEach(r=>{if(/^\d{4}-\d{2}$/.test(r.mes||''))mesDe(p,r.mes).auto.meta=r;});
   Object.keys(p.meses).forEach(ym=>efetivar(p,ym));
 }
 /* funil do Auditor: Leads → Respondidos → Agendados → Fechados, encaixado nas etapas do projeto pelo nome */
+/* funil da mídia na Meta, como o Dashboard mostra: sessões = visualizações da página de destino; carrinho, checkout e compras = eventos do pixel */
+function funilMeta(p,r){
+  const L=p.funil.length,f=new Array(L).fill(null);
+  f[0]=r.sess;f[L-1]=r.compras;
+  for(let k=1;k<L-1;k++){const nm=p.funil[k];f[k]=/carrinho|cart|sacola/i.test(nm)?r.carrinho:/checkout|finaliz|pagamento/i.test(nm)?r.checkout:null;}
+  return f;
+}
 function funilAuto(p,a){
   const L=p.funil.length,f=new Array(L).fill(null),r=a.aud;
   if(r){
@@ -1120,6 +1180,7 @@ function funilAuto(p,a){
     if(L>3&&/agend/i.test(p.funil[2]))f[2]=num(r.agendados);
     f[L-1]=num(r.fechados);
   }
+  if(ecom(p)&&a.meta)return funilMeta(p,a.meta); /* e-commerce com a conta na Meta: o funil é o da mídia; os pedidos da loja ficam à parte */
   if(a.vendas!=null)f[L-1]=a.vendas; /* vendas do Dash, quando vierem, valem sobre as fechadas no WhatsApp: é o mesmo dinheiro do faturamento */
   return f;
 }
@@ -1128,7 +1189,12 @@ function efetivar(p,ym){
   const fa=funilAuto(p,a);d.fAuto=fa;
   const f=p.funil.map((_,k)=>{const v=m.f&&m.f[k];return v!=null?v:fa[k];});
   d.f=f.some(v=>v!=null)?f:null;
-  d.inv=m.inv!=null?m.inv:null;
+  const gm=a.meta&&a.meta.gasto!=null?a.meta.gasto:null;
+  d.inv=m.inv!=null?m.inv:gm;
+  d.invOrigem=m.inv!=null?(gm!=null?'manual-meta':'manual'):(gm!=null?'meta':null);
+  /* e-commerce com o funil da Meta: o fim do funil são as compras da Meta; pedidos e ticket usam os pedidos da loja (Dash) */
+  d.fMeta=ecom(p)&&!!a.meta;
+  d.vendas=d.fMeta&&a.vendas!=null?a.vendas:null;
   d.fat=m.fat!=null?m.fat:(a.fat!=null?a.fat:null);
   d.fatFrac=m.fat!=null?null:(a.fatFrac!=null?a.fatFrac:null);
   d.fatDia=m.fat!=null?null:(a.fatDia||null);
@@ -1216,6 +1282,11 @@ function renderFontes(p){
   else if(P.estado==='ok')it.push(dot('ok')+'Faturamento do Dash lido '+quando(P.lidoEm));
   else if(P.estado==='cache')it.push(dot('atencao')+'Dash fora do ar: mostrando a leitura de '+quando(P.lidoEm));
   else it.push(dot('critico')+'Não deu para ler o Dash');
+  const Me=CTX.meta||{estado:'off'};
+  if(Me.estado==='ok')it.push(dot('ok')+'Mídia lida na Meta '+quando(Me.lidoEm));
+  else if(Me.estado==='cache')it.push(dot('atencao')+'Meta fora do ar: mostrando a leitura de '+quando(Me.lidoEm));
+  else if(Me.estado==='erro')it.push(dot('critico')+'Não deu para ler a Meta');
+  else if(Me.estado==='semConta')it.push(dot('neutro')+'Meta: conta sem ID no Dash');
   if(ecom(p)){} /* e-commerce: sem Auditor, nada a mostrar */
   else if(!p.auditorCliente)it.push(dot('neutro')+'Auditor: não ligado');
   else if(A.estado==='ok'&&A.velho)it.push(dot('atencao')+'Auditor parado: última atualização '+quando(A.atualizadoEm));
@@ -1225,6 +1296,8 @@ function renderFontes(p){
   if(p.atualizadoEm)it.push('Projeto salvo '+quando(p.atualizadoEm)+(CTX.usuarios[p.atualizadoPor]?' por '+esc(String(CTX.usuarios[p.atualizadoPor]).split(' ')[0]):''));
   const av=[];
   if(P.estado==='cache'||P.estado==='erro')av.push(P.estado==='cache'?'A leitura do faturamento no Dash falhou agora. Os números abaixo são da última leitura, '+quando(P.lidoEm)+'.':'A leitura do faturamento no Dash falhou e não há leitura anterior neste navegador. O faturamento aparece como não informado, não como zero.');
+  if(Me.estado==='cache')av.push('A leitura da mídia na Meta falhou agora ('+esc(Me.msg||'')+'). O investimento'+(ecom(p)?' e o funil da mídia abaixo são':' abaixo é')+' da última leitura, '+quando(Me.lidoEm)+'.');
+  if(Me.estado==='erro')av.push('A leitura da mídia na Meta falhou ('+esc(Me.msg||'')+') e não há leitura anterior neste navegador. '+(ecom(p)?'O investimento e as sessões aparecem como não informados':'O investimento aparece como não informado')+', não como zero.');
   if(!ecom(p)&&p.auditorCliente&&A.estado==='ok'&&A.velho)av.push('O Auditor está há mais de um dia sem atualizar este cliente (última atualização '+quando(A.atualizadoEm)+'). Os números de atendimento abaixo são dessa leitura. O espelho roda às 7h e às 19h; se ele estiver rodando, confira se o cliente continua ativo no Auditor.');
   box.innerHTML=it.map(x=>'<span>'+x+'</span>').join('')+av.map(t=>'<div class="aviso" style="flex-basis:100%;margin:6px 0 0">'+t+'</div>').join('');
 }
@@ -1405,11 +1478,15 @@ function midiaHTML(p,i,c,nec){
   const foot=(k,alto)=>k?'<span class="dot s-'+k+'"></span>'+(alto?{ok:'No plano',atencao:'Um pouco abaixo',critico:'Abaixo do plano'}:{ok:'Dentro do alvo',atencao:'Um pouco acima',critico:'Acima do alvo'})[k]:'';
   const kL=nec&&c.leads!=null?nivelAlto(c.leads/(nec.leads*fr)):null,kC=c.cpl&&p.meta.cpl?nivelBaixo(c.cpl/p.meta.cpl):null,kR=c.roas&&nec&&nec.roas?nivelAlto(c.roas/nec.roas):null;
   const pInv=nec&&nec.inv&&c.inv!=null?c.inv/(nec.inv*fr):null;
-  const kInv=kc({ico:'dollar',t:'Investimento',v:brl(c.inv),s:nec&&nec.inv?'Plano'+sf+': '+brl(nec.inv*fr):'Sem plano de mídia',sm:true,f:pInv!=null?pct(pInv,0)+' do plano':c.inv==null?'Lance em Números do mês':''});
+  const d=dadosMes(p,i)||{},mm=d.man||{},ga=d.auto&&d.auto.meta?d.auto.meta.gasto:null;
+  const oInv=d.invOrigem==='meta'?'Da Meta':d.invOrigem==='manual-meta'?'<span style="color:var(--warn)">Digitado (Meta: '+brl(ga)+')</span> <button type="button" class="lnk so-gestor" data-act="invAuto">voltar à Meta</button>':'';
+  const kInv=kc({ico:'dollar',t:'Investimento',v:brl(c.inv),s:nec&&nec.inv?'Plano'+sf+': '+brl(nec.inv*fr):'Sem plano de mídia',sm:true,
+    f:[pInv!=null?pct(pInv,0)+' do plano':c.inv==null?'Lance em Números do mês':'',oInv].filter(Boolean).join(' · ')});
+  const sMeta=c.fMeta&&!(mm.f&&mm.f[0]!=null)?' · Meta':'';
   /* e-commerce: sessões no lugar de leads e pedidos no lugar do custo por lead */
   const meio=ecom(p)
-    ?kc({ico:'users',t:'Sessões',v:int(c.leads),s:nec?'Plano'+sf+': '+int(nec.leads*fr):'',sm:true,f:c.leads==null?'Lance em Números do mês':foot(kL,true)})+
-     kc({ico:'target',t:'Pedidos',v:int(c.vendas),s:nec?'Plano'+sf+': '+int(nec.vendas*fr):'',sm:true,f:foot(nec&&c.vendas!=null?nivelAlto(c.vendas/(nec.vendas*fr)):null,true)})
+    ?kc({ico:'users',t:'Sessões',v:int(c.leads),s:nec?'Plano'+sf+': '+int(nec.leads*fr):'',sm:true,f:c.leads==null?'Lance em Números do mês':foot(kL,true)+sMeta})+
+     kc({ico:'target',t:'Pedidos',v:int(c.vendas),s:nec?'Plano'+sf+': '+int(nec.vendas*fr):'',sm:true,f:foot(nec&&c.vendas!=null?nivelAlto(c.vendas/(nec.vendas*fr)):null,true)+(c.fMeta&&d.vendas!=null?' · loja (Dash)':'')})
     :kc({ico:'users',t:'Leads',v:int(c.leads),s:nec?'Plano'+sf+': '+int(nec.leads*fr):'',sm:true,f:foot(kL,true)})+
      kc({ico:'target',t:'Custo por lead',v:brl2(c.cpl),s:p.meta.cpl?'Alvo: '+brl2(p.meta.cpl):'',sm:true,f:foot(kC,false)});
   return '<section class="kpis m">'+fatHTML(p,i,c)+kInv+meio+
@@ -1440,7 +1517,7 @@ function origemFat(p,i){
 }
 function funilHTML(p,c){
   const steps=etapas(p,c),g=gargalo(steps),max=Math.max(1,...c.f.filter(v=>v!=null)),V=VOC(p);
-  let h='<div class="card pane"><div class="pane-h"><span class="sq ac">'+ic('funnel')+'</span>'+V.funil+'<span class="aux">'+V.conv+': '+pct(c.convTotal)+'</span></div>';
+  let h='<div class="card pane"><div class="pane-h"><span class="sq ac">'+ic('funnel')+'</span>'+(c.fMeta?'Funil da mídia · Meta':V.funil)+'<span class="aux">'+V.conv+': '+pct(c.convTotal)+'</span></div>';
   p.funil.forEach((nm,k)=>{
     const v=c.f[k];
     h+='<div class="fn-row"><div class="fn-lab" title="'+esc(nm)+'">'+esc(nm)+'</div><div class="fn-bar">'+(v!=null?'<i style="width:'+Math.max(2,v/max*100)+'%"></i>':'')+'</div><div class="fn-val">'+(v!=null?int(v):'—')+'</div></div>';
@@ -1450,18 +1527,19 @@ function funilHTML(p,c){
       h+='<div class="fn-step s-'+lv+(isG?' gar':'')+'"><span class="dot"></span><b>'+pct(s.real)+'</b> alvo '+pct(s.alvo)+(isG?'<span class="tg">Gargalo</span>':'')+'</div>';
     }
   });
-  return h+'<div class="fn-note">Conversão alvo de '+V.convMin+': <b>'+pct(convTotalAlvo(p))+'</b>'+(ecom(p)&&c.f.slice(0,-1).every(v=>v==null)?'. Lance as sessões em Números do mês para ler o funil.':'')+'</div></div>';
+  return h+'<div class="fn-note">Conversão alvo de '+V.convMin+': <b>'+pct(convTotalAlvo(p))+'</b>'+(c.fMeta?'. Sessões, carrinho, checkout e compras dos anúncios, como no Dashboard. Os pedidos da loja (Dash) estão no card Pedidos.':ecom(p)&&c.f.slice(0,-1).every(v=>v==null)?'. Lance as sessões em Números do mês para ler o funil.':'')+'</div></div>';
 }
 function difHTML(p,i,c){
   const d=decompor(p,i,c),head='<div class="card pane"><div class="pane-h"><span class="sq ac">'+ic('scale')+'</span>Diferença para a meta</div>';
   if(!d)return head+'<p style="color:var(--muted);font-size:13.5px">Defina a meta e o ticket alvo para comparar.</p></div>';
   const top=head+'<div class="dif-v '+(d.gap<0?'neg-t':'pos-t')+'">'+brl(Math.abs(d.gap))+'<span>'+(d.gap<0?'abaixo da meta':'acima da meta')+'</span></div>'+
-    '<div class="dif-s">Da meta de '+brlC(d.M)+' até '+(c.parcial?'o ritmo de ':'o faturamento de ')+brlC(d.R)+'. A % mostra quanto cada parte ficou acima ou abaixo do plano.'+(d.comBase?' Base é o que não veio dos leads novos: o que já entrava, a recompra e outras origens.':'')+'</div>';
+    '<div class="dif-s">Da meta de '+brlC(d.M)+' até '+(c.parcial?'o ritmo de ':'o faturamento de ')+brlC(d.R)+'. A % mostra quanto cada parte ficou acima ou abaixo do plano.'+(d.comBase?' Base é o que não veio dos leads novos: o que já entrava, a recompra e outras origens.':'')+(d.comMeta?' Fora da Meta é o faturamento além das compras que a Meta registrou (orgânico, outros canais, compras sem pixel).':'')+'</div>';
   const V=VOC(p),E=ecom(p);
   if(d.erro&&!(c.leads>0&&c.vendas>0)){
     const falta=[c.leads>0?null:(E?'as sessões':'os leads'),c.vendas>0?null:(E?'os pedidos':'as vendas')].filter(Boolean).join(' e ');
     return top+'<p style="font-size:13.5px;color:var(--muted)">Para dividir a diferença entre mídia, '+(E?'site':'comercial')+' e oferta, faltam '+falta+' do mês.</p></div>';
   }
+  if(d.erro&&d.semCompras)return top+'<p style="font-size:13.5px;color:var(--muted)">A Meta não registrou compras no mês. Sem elas, não dá para dividir a diferença entre mídia, site e oferta.</p></div>';
   if(d.erro)return top+'<p style="font-size:13.5px">Uma etapa do funil zerou'+(d.etapa?' em <b>'+esc(d.etapa.de)+' → '+esc(d.etapa.para)+'</b>':'')+'.</p></div>';
   /* ponte: meta → + mídia → + comercial → + oferta (ou base) → realizado (a soma fecha exatamente) */
   const nec=plano(p,i),fr=c.frac;
@@ -1487,6 +1565,10 @@ function difHTML(p,i,c){
       {k:'o',n:'Oferta',v:d.oferta,p:pO,det:'ticket '+brl(c.ticket),pl:'plano '+brl(nec.ticket)}
     ];
     nomes={m:['a mídia','com '+pct(Math.abs(pM))+(pM>=0?' mais':' menos')+' '+V.topoMin+' que o plano'],c:[V.quemConv,ab(pC)],o:['o ticket médio',ab(pO)]};
+    if(d.comMeta){
+      partes.push({k:'x',n:'Fora da Meta',v:d.fora,val:(d.fora<0?'−':'+')+brlC(Math.abs(d.fora)).replace('R$ ',''),det:int(c.vendas)+' pedidos na loja',pl:int(c.fv)+' compras na Meta'});
+      nomes.x=d.fora>=0?['as vendas fora da Meta','orgânico, outros canais e compras sem pixel']:['a diferença entre Meta e loja','a Meta contou mais compras que os pedidos da loja'];
+    }
   }
   const niveis=[d.M];partes.forEach(s=>niveis.push(niveis[niveis.length-1]+s.v));
   const teto=Math.max(...niveis,d.R)*1.2,P=v=>clamp(v/teto*100,0,100);
@@ -1495,7 +1577,7 @@ function difHTML(p,i,c){
     '<span class="wf-val'+(cls==='neg'?' neg-t':cls==='pos'?' pos-t':'')+'" style="bottom:calc('+P(hi).toFixed(2)+'% + 6px)">'+val+'</span></div>'+
     '<div class="wf-lab"><b>'+nome+'</b><small>'+det+'</small></div></div>';
   let wf=col('meta',0,d.M,brlC(d.M),'Meta','do mês',d.M);
-  partes.forEach((s,k)=>{const a=niveis[k],b=niveis[k+1];wf+=col(s.v<0?'neg':'pos',Math.min(a,b),Math.max(a,b),sp(s.p),s.n,s.det+'<br>'+s.pl+imp(s.v),b);});
+  partes.forEach((s,k)=>{const a=niveis[k],b=niveis[k+1];wf+=col(s.v<0?'neg':'pos',Math.min(a,b),Math.max(a,b),s.val!=null?s.val:sp(s.p),s.n,s.det+'<br>'+s.pl+imp(s.v),b);});
   wf+=col('real',0,d.R,brlC(d.R),c.parcial?'Ritmo':'Realizado',c.parcial?'do mês':'faturamento',null);
   const grp=partes.map(s=>[s.k,s.v]);
   const melhor=grp.reduce((a,b)=>b[1]>a[1]?b:a),pior=grp.reduce((a,b)=>b[1]<a[1]?b:a);
@@ -1507,12 +1589,12 @@ function difHTML(p,i,c){
   /* potencial: com a conversão no alvo, mantendo os leads e o ticket */
   let pot='';
   if(pC<-0.0005&&cvReal>0){
-    const novo=d.comBase,ganho=novo?d.Fe*(nec.conv/cvReal-1):c.fatProj*(nec.conv/cvReal-1),fatAlvo=c.fatProj+ganho;
+    const novo=d.comBase,ganho=novo?d.Fe*(nec.conv/cvReal-1):(d.comMeta?d.Fm:c.fatProj)*(nec.conv/cvReal-1),fatAlvo=c.fatProj+ganho;
     if(ganho>0.5)pot='<div class="pot"><div class="pot-v">'+brl(fatAlvo)+'<span>+'+brl(ganho)+'</span></div>'+
       (novo?'<p>Se '+V.quem+' convertesse os <b>'+int(d.Ln*fr)+' leads novos</b> que a mídia trouxe'+(c.parcial?' até hoje':'')+' no alvo (<b>'+pct1(nec.conv)+'</b> em vez de '+pct1(cvReal)+'), o mês '+(c.parcial?'caminharia para':'fecharia em')+' '+brl(fatAlvo)+'.</p></div>'
         :'<p>Se '+V.quem+' convertesse no alvo (<b>'+pct1(nec.conv)+'</b> em vez de '+pct1(cvReal)+') com '+(E?'as':'os')+' <b>'+int(c.leads)+' '+V.topoMin+'</b> que a mídia entregou'+(c.parcial?' até hoje':'')+', o mês '+(c.parcial?'caminharia para':'fecharia em')+' '+brl(fatAlvo)+'.</p></div>');
   }
-  return top+'<div class="wf-wrap"><div class="wf">'+wf+'</div></div>'+pot+(frase?'<div class="dif-n">'+frase+'</div>':'')+'</div>';
+  return top+'<div class="wf-wrap"><div class="wf'+(partes.length>3?' wf6':'')+'">'+wf+'</div></div>'+pot+(frase?'<div class="dif-n">'+frase+'</div>':'')+'</div>';
 }
 /* Auditor comercial: tempo de resposta com evolução, leads respondidos e o que a IA apontou */
 function audHTML(p,i,c){
@@ -1617,7 +1699,8 @@ function abrirConfig(novo){
   montarCfg();
   dlg.showModal();$('#cGes').focus();
 }
-function ligKey(c){return (c.tipo||'leads')+'|'+(c.adAccount||'')+'|'+(c.auditorCliente||'');}
+/* o que muda a leitura do Dash e do Auditor: tipo, contas ligadas e o mês 1 (a janela de meses lida parte dele) */
+function ligKey(c){return (c.tipo||'leads')+'|'+(c.adAccount||'')+'|'+(c.auditorCliente||'')+'|'+(c.inicio||'');}
 /* monta o formulário a partir do CFG; monta de novo quando o tipo de negócio muda */
 function montarCfg(){
   const E=ecom(CFG),PR=presetsDe(CFG.tipo);
@@ -1686,7 +1769,7 @@ function renderCfgPrev(){
   if(fh)fh.innerHTML=(adiante>2?'<span style="color:var(--warn)">Mês 1 em <b>'+ymLongo(p.inicio).toLowerCase()+'</b>, daqui a '+adiante+' meses: confira o ano. Até lá a tela não tem mês do plano para ler do Dash.</span><br>':'')+(f0>1?'Trabalho já rodando: o mês 1 começa em <b>'+FASES[f0].nome+'</b>'+(f0<3?' e o mês 2 em diante em Expansão':'')+'. Use o mês atual como mês 1 e puxe o ponto de partida dos últimos 3 meses.'
     :'Cliente novo: mês 1 Estruturação, mês 2 Otimização e mês 3 em diante Expansão.');
   const px=$('#cfgPuxa');
-  if(px)px.innerHTML=PUXA_MSG||(p.baseOrigem?'Ponto de partida: '+esc(p.baseOrigem)+'.':'Preenche faturamento'+(E?' e pedidos':', vendas, leads e as conversões do funil')+' com a média dos 3 meses fechados antes do mês 1 ('+(E?'Dash':'Dash e Auditor')+').');
+  if(px)px.innerHTML=PUXA_MSG||(p.baseOrigem?'Ponto de partida: '+esc(p.baseOrigem)+'.':'Preenche faturamento'+(E?', pedidos, mídia e as conversões do funil':', vendas, leads, mídia e as conversões do funil')+' com a média dos 3 meses fechados antes do mês 1 ('+(E?'Dash e Meta':'Dash, Auditor e Meta')+').');
   if(tab)tab.innerHTML='';
   const vazio=t=>{box.innerHTML='<h3>Os números que buscaremos</h3><p style="font-size:13px;color:var(--muted);margin-top:8px">'+t+'</p>';};
   if(!temMeta(p))return vazio('Preencha a meta do mês 3 para ver '+V.vendasMin+', '+V.topoMin+' e mídia necessários.');
@@ -1761,14 +1844,16 @@ async function puxarBase(){
   if(!c.adAccount){PUXA_MSG='<span style="color:var(--warn)">Escolha o cliente no Dash (acima) para puxar os números.</span>';renderCfgPrev();return;}
   if(btn){if(btn.disabled)return;btn.disabled=true;}
   const aud=E?'':String(c.auditorCliente||'').trim();
-  if(px)px.textContent='Lendo o Dash'+(aud?' e o Auditor':'')+'…';
+  const act=contaMeta(c.adAccount);
+  if(px)px.textContent='Lendo o Dash'+(aud?', o Auditor':'')+(act?' e a Meta':'')+'…';
   const ini=/^\d{4}-\d{2}$/.test(c.inicio||'')?c.inicio:YM_HOJE;
   /* os 3 meses antes do mês 1; se o mês 1 ainda não chegou, os 3 últimos meses fechados */
   const b=ymDiff(ini,YM_HOJE)>=0?ymAdd(ini,-1):ymAdd(YM_HOJE,-1),a=ymAdd(b,-2);
   try{
-    const qs=[supabase.rpc('dashboard_faturamento_projeto',{p_cliente:c.adAccount,p_inicio:a,p_fim:b})];
-    if(aud)qs.push(supabase.from('projeto_auditor_mes').select('mes,leads_campanha,respondidos,agendados,fechados').eq('auditor_cliente',aud).gte('mes',dataDeYm(a)).lte('mes',dataDeYm(b)));
-    const [rd,ra]=await Promise.all(qs);
+    const [rd,ra,rm]=await Promise.all([
+      supabase.rpc('dashboard_faturamento_projeto',{p_cliente:c.adAccount,p_inicio:a,p_fim:b}),
+      aud?supabase.from('projeto_auditor_mes').select('mes,leads_campanha,respondidos,agendados,fechados').eq('auditor_cliente',aud).gte('mes',dataDeYm(a)).lte('mes',dataDeYm(b)):null,
+      act?metaMeses(act,a,b).then(rows=>({rows}),e=>({erro:metaErro(e)})):null]);
     if(CFG!==c||!dlg.open)return;
     if(rd.error)throw rd.error;
     const ym=r=>String(r.mes||'').slice(0,7);
@@ -1781,10 +1866,16 @@ async function puxarBase(){
     let vendas=med(dash.map(r=>num(r.vendas))),vOrig='Dash';
     if(vendas==null&&auds.length){vendas=med(auds.map(r=>num(r.fechados)));vOrig='Auditor';}
     const leads=aud&&auds.length?med(auds.map(r=>num(r.leads_campanha))):null;
-    /* conversões do funil medidas como a tela mede o realizado: etapas do Auditor; última etapa = vendas do Dash, senão fechados */
-    let conv=null;
-    if(aud&&auds.length){
-      const L=c.funil.length,fs=auds.map(r=>funilAuto(c,{aud:r,vendas:vDash[ymDeData(r.mes)]!=null?vDash[ymDeData(r.mes)]:null}));
+    /* mídia: gasto médio na Meta nos mesmos meses fechados do Dash */
+    const mDash=new Set(dash.map(ym)),metas=rm&&rm.rows?rm.rows.filter(r=>mDash.has(r.mes)):[];
+    const inv=med(metas.map(r=>r.gasto));
+    /* conversões do funil medidas como a tela mede o realizado: etapas do Auditor (última = vendas do Dash, senão fechados);
+       no e-commerce, o funil da mídia na Meta */
+    let conv=null,convMeta=false;
+    const fsAud=aud&&auds.length?auds.map(r=>funilAuto(c,{aud:r,vendas:vDash[ymDeData(r.mes)]!=null?vDash[ymDeData(r.mes)]:null})):null;
+    const fsMeta=!fsAud&&E&&metas.length?metas.map(r=>funilMeta(c,r)):null;
+    if(fsAud||fsMeta){
+      const L=c.funil.length,fs=fsAud||fsMeta;
       const known=range(L).filter(k=>fs.some(f=>f[k]!=null));conv=c.meta.conv.slice();let mud=false;
       for(let j=0;j<known.length-1;j++){
         const x=known[j],y=known[j+1];let sx=0,sy=0;
@@ -1796,20 +1887,24 @@ async function puxarBase(){
         for(let k=x;k<y;k++){conv[k]=clamp(Math.round(convAlvo(c,k)*fator*10000)/10000,0.001,1);mud=true;}
       }
       if(!mud)conv=null;
+      convMeta=!!(conv&&fsMeta);
     }
     PUXA_ANTES={baseline:Object.assign({},c.baseline),conv:c.meta.conv.slice(),baseOrigem:c.baseOrigem||''};
     c.baseline.fat=Math.round(fat);
     if(vendas!=null)c.baseline.vendas=Math.round(vendas);
     if(leads!=null)c.baseline.leads=Math.round(leads);
+    if(inv!=null)c.baseline.inv=Math.round(inv);
     if(conv)c.meta.conv=conv;
-    const de=ym(dash[0]),ate=ym(dash[dash.length-1]),usouAud=!!(leads!=null||conv||vOrig==='Auditor');
-    c.baseOrigem='Média de '+(de===ate?ymCurto(de):ymCurto(de)+' a '+ymCurto(ate))+' no Dash'+(usouAud?' e no Auditor':'');
+    const de=ym(dash[0]),ate=ym(dash[dash.length-1]),usouAud=!!(leads!=null||(conv&&!convMeta)||vOrig==='Auditor'),usouMeta=inv!=null||convMeta;
+    const ond=['no Dash'].concat(usouAud?['no Auditor']:[],usouMeta?['na Meta']:[]);
+    c.baseOrigem='Média de '+(de===ate?ymCurto(de):ymCurto(de)+' a '+ymCurto(ate))+' '+(ond.length>1?ond.slice(0,-1).join(', ')+' e '+ond[ond.length-1]:ond[0]);
     const tk=vendas>0?fat/vendas:null;
     PUXA_MSG='Puxado ('+esc(c.baseOrigem.charAt(0).toLowerCase()+c.baseOrigem.slice(1))+'): <b>'+brl(fat)+'</b> por mês'+(vendas!=null?', <b>'+int(vendas)+'</b> '+V.vendasMin+(vOrig==='Auditor'?' (fechados no Auditor)':''):'')+
-      (tk?', ticket <b>'+brl(tk)+'</b>':'')+(leads!=null?', <b>'+int(leads)+'</b> leads':'')+(conv?' e as conversões do funil':'')+'. '+
+      (tk?', ticket <b>'+brl(tk)+'</b>':'')+(leads!=null?', <b>'+int(leads)+'</b> leads':'')+(inv!=null?', mídia <b>'+brl(inv)+'</b>':'')+(conv?' e as conversões do funil'+(convMeta?' da Meta':''):'')+'. '+
       (dash.length<3?'O Dash só tem '+dash.length+(dash.length===1?' mês fechado':' meses fechados')+' nesse período. ':'')+
       (aud&&!auds.length?'O Auditor não tem esses meses; leads e conversões ficaram como estavam. ':'')+
-      'A mídia não está no banco: digite a média de mídia desses meses. <button type="button" class="lnk" data-act="desfazerBase">Desfazer</button>';
+      (inv!=null?'':!act?'Esta conta do Dash não tem o ID da Meta: digite a média de mídia desses meses. ':rm&&rm.erro?'Não deu para ler a mídia na Meta ('+esc(rm.erro)+'): digite a média de mídia desses meses. ':'A Meta não tem gasto nesses meses: digite a média de mídia, se houver. ')+
+      '<button type="button" class="lnk" data-act="desfazerBase">Desfazer</button>';
     mostrarCfgCampos();return;
   }catch(e){
     if(CFG!==c)return;
@@ -1888,8 +1983,9 @@ function abrirMes(i){
   dlg.innerHTML='<form class="dlg" id="fMes" autocomplete="off" onsubmit="return false">'+
     '<div class="dlg-h"><div><h2>Números do mês '+(i+1)+'</h2><p>'+ymLongo(ym)+' · '+FASES[fi].nome+(i===ih?' · lance o acumulado até hoje':'')+'</p></div><button type="button" class="x" data-act="fechar" aria-label="Fechar">×</button></div>'+
     '<div class="dlg-b">'+
-      '<div class="mgrp"><h4>Mídia</h4><div class="mgrid"><label class="lf" for="mInv">Investimento (R$)<input id="mInv" type="number" min="0" data-m="inv" value="'+v(d.inv)+'"></label></div></div>'+
-      '<div class="mgrp"><h4>'+VOC(p).funil+'</h4><div class="mgrid">'+p.funil.map((nm,k)=>'<label class="lf" for="mF'+k+'">'+esc(nm)+'<input id="mF'+k+'" type="number" min="0" data-m="f'+k+'" value="'+v(d.f&&d.f[k])+'"></label>').join('')+'</div><div class="hint">'+(vAuto.length?'Automático: '+vAuto.join(' · ')+'. Mudando aqui, vale o digitado. ':'')+(ecom(p)?'Sessões, carrinho e checkout vêm do Google Analytics ou do painel da loja. ':'')+'Etapa do meio que o cliente não mede pode ficar em branco.</div></div>'+
+      '<div class="mgrp"><h4>Mídia</h4><div class="mgrid"><label class="lf" for="mInv">Investimento (R$)<input id="mInv" type="number" min="0" data-m="inv" value="'+v(d.inv)+'"></label></div>'+
+        '<div class="hint">'+(au.meta&&au.meta.gasto!=null?'Meta: <b>'+brl(au.meta.gasto)+'</b>'+(i===ih?' até hoje':'')+'. Mudando aqui, vale o digitado.':'Vem da Meta quando a conta de anúncios do cliente estiver no Dash.')+'</div></div>'+
+      '<div class="mgrp"><h4>'+VOC(p).funil+'</h4><div class="mgrid">'+p.funil.map((nm,k)=>'<label class="lf" for="mF'+k+'">'+esc(nm)+'<input id="mF'+k+'" type="number" min="0" data-m="f'+k+'" value="'+v(d.f&&d.f[k])+'"></label>').join('')+'</div><div class="hint">'+(vAuto.length?'Automático: '+vAuto.join(' · ')+'. Mudando aqui, vale o digitado. ':'')+(ecom(p)?(au.meta?'Sessões, carrinho, checkout e compras vêm da Meta (anúncios), como no Dashboard. Os pedidos da loja vêm do Dash'+(au.vendas!=null?': <b>'+int(au.vendas)+'</b>':'')+'. ':'Sessões, carrinho e checkout vêm do Google Analytics ou do painel da loja. '):'')+'Etapa do meio que o cliente não mede pode ficar em branco.</div></div>'+
       '<div class="mgrp"><h4>Fechamentos</h4><div class="mgrid"><label class="lf" for="mFat">Faturamento (R$)<input id="mFat" type="number" min="0" data-m="fat" value="'+v(d.fat)+'"></label>'+
         '<label class="lf" for="mMeta">Meta do mês (R$)<input id="mMeta" type="number" min="0" data-m="meta" value="'+(cur!=null?Math.round(cur):'')+'"></label></div>'+
         '<div class="hint">'+(au.fat!=null?'Dash: <b>'+brl(au.fat)+'</b>'+(au.fatDia?' até o dia '+au.fatDia:'')+'. Mudando o faturamento aqui, vale o digitado. ':'')+'Meta pela linha: <b>'+brl(auto)+'</b>. <button type="button" class="lnk" data-act="metaAuto">usar esta</button></div></div>'+
@@ -1907,12 +2003,15 @@ function lerMes(){
 }
 function renderMesPrev(){
   const p=proj(),m=lerMes(),L=p.funil.length,leads=m.f[0],vendas=m.f[L-1],box=$('#mesPrev');if(!box)return;
-  const fr=fracMes(p,MES_I),it=[
-    ecom(p)?['Custo por pedido',m.inv>0&&vendas>0?brl2(m.inv/vendas):'—']:['CPL',m.inv>0&&leads>0?brl2(m.inv/leads):'—'],
+  /* e-commerce com funil da Meta: custo por pedido e ticket pelos pedidos da loja (Dash) */
+  const au=(mesDe(p,ymAdd(p.inicio,MES_I)).auto)||{},ped=ecom(p)&&au.meta&&au.vendas!=null?au.vendas:vendas;
+  /* faturamento igual ao do Dash: ritmo pelo ate_dia do Dash; digitado: pelo dia de hoje */
+  const fr=fracMes(p,MES_I),ff=au.fat!=null&&m.fat!=null&&Math.abs(m.fat-au.fat)<0.5&&au.fatFrac!=null?au.fatFrac:fr,it=[
+    ecom(p)?['Custo por pedido',m.inv>0&&ped>0?brl2(m.inv/ped):'—']:['CPL',m.inv>0&&leads>0?brl2(m.inv/leads):'—'],
     [VOC(p).conv,leads>0&&vendas!=null?pct(vendas/leads):'—'],
-    ['Ticket',vendas>0&&m.fat!=null?brl(m.fat/vendas):'—'],
-    ['ROAS',m.inv>0&&m.fat!=null?x1(m.fat/m.inv):'—'],
-    [fr<1?'Ritmo × meta':'Da meta',m.fat!=null&&m.meta>0?pct(m.fat/fr/m.meta,0):'—']];
+    ['Ticket',ped>0&&m.fat!=null?brl(m.fat/ped):'—'],
+    ['ROAS',m.inv>0&&m.fat!=null?x1((m.fat/ff)/(m.inv/fr)):'—'],
+    [fr<1?'Ritmo × meta':'Da meta',m.fat!=null&&m.meta>0?pct(m.fat/ff/m.meta,0):'—']];
   box.innerHTML=it.map(x=>'<div><div class="k">'+x[0]+'</div><div class="v">'+x[1]+'</div></div>').join('');
 }
 function temDigitado(d){const m=d&&d.man;return !!m&&(m.inv!=null||m.fat!=null||m.tMin!=null||m.semResp!=null||(m.f&&m.f.some(v=>v!=null)));}
@@ -1921,7 +2020,7 @@ async function salvarMes(){
   const p=proj(),ym=ymAdd(p.inicio,MES_I),m=lerMes(),d=mesDe(p,ym),a=d.auto||{},fa=d.fAuto||[];
   const dif=(v,auto)=>v==null?null:(auto!=null&&Math.abs(v-auto)<0.5?null:v);
   const antes={man:JSON.parse(JSON.stringify(d.man||{})),meta:p.metaMes[ym]};
-  d.man={inv:m.inv,fat:dif(m.fat,a.fat),f:p.funil.map((_,k)=>dif(m.f[k],fa[k])),tMin:dif(m.tmin,tempoDoAuditor(d)),semResp:dif(m.semresp,num(a.aud&&a.aud.sem_resposta))};
+  d.man={inv:dif(m.inv,a.meta&&a.meta.gasto!=null?a.meta.gasto:null),fat:dif(m.fat,a.fat),f:p.funil.map((_,k)=>dif(m.f[k],fa[k])),tMin:dif(m.tmin,tempoDoAuditor(d)),semResp:dif(m.semresp,num(a.aud&&a.aud.sem_resposta))};
   const auto=metaAuto(p,MES_I);
   if(m.meta>0&&(auto==null||Math.abs(m.meta-auto)>1))p.metaMes[ym]=m.meta;else delete p.metaMes[ym];
   const btn=dlg.querySelector('[data-act="salvarMes"]');if(btn){if(btn.disabled)return;btn.disabled=true;}
@@ -2030,6 +2129,7 @@ document.addEventListener('click',e=>{
     }
     case 'tempoAuto':voltarAuto(['tMin'],'Tempo de resposta voltou ao Auditor.');break;
     case 'fatAuto':voltarAuto(['fat'],'Faturamento voltou ao Dash.');break;
+    case 'invAuto':voltarAuto(['inv'],'Investimento voltou à Meta.');break;
     case 'delreg':{
       const d=p.meses[ymAdd(p.inicio,S.mes)],id=b.dataset.id,r=d&&d.reg&&d.reg.find(x=>x.id===id);if(!r)break;
       confirmar({titulo:'Apagar a anotação?',html:'<p>'+esc(r.txt)+'</p><p>Não dá para desfazer.</p>',ok:'Apagar',perigo:true},async()=>{
@@ -2071,7 +2171,7 @@ document.addEventListener('input',e=>{
   const t=e.target;if(!dlg.open)return;
   if(t.dataset.f&&t.type!=='checkbox'){setPath(CFG,t.dataset.f,t.type==='number'?num(t.value):t.value);
     /* mexeu à mão no que foi puxado: a origem passa a dizer isso */
-    if(/^baseline\.(fat|vendas|leads)$/.test(t.dataset.f)&&CFG.baseOrigem&&!/ajustad/.test(CFG.baseOrigem)){CFG.baseOrigem+=', ajustada à mão';PUXA_MSG=null;}
+    if(/^baseline\.(fat|vendas|leads|inv)$/.test(t.dataset.f)&&CFG.baseOrigem&&!/ajustad/.test(CFG.baseOrigem)){CFG.baseOrigem+=', ajustada à mão';PUXA_MSG=null;}
     renderCfgPrev();return;}
   if(t.dataset.st!=null){CFG.funil[+t.dataset.st]=t.value;$('#cfgPreset').value=presetAtual();renderCfgPrev();return;}
   if(t.dataset.cv!=null){const v=num(t.value);CFG.meta.conv[+t.dataset.cv]=v!=null?clamp(v,0.1,100)/100:null;renderCfgPrev();return;}
