@@ -1243,7 +1243,22 @@ async function _editColumn(colId) {
 async function _deleteColumn(colId) {
   const col = _state.columns.find(c => c.coluna_id === colId);
   if (!col) return;
-  if (!confirm(`Excluir a coluna "${col.coluna_nome}" e todos os cards dentro dela?`)) return;
+  // Excluir coluna apaga de vez os cards, comentários e anexos dela (não há lixeira).
+  // Por isso pede duas confirmações: o aviso e o nome da coluna digitado.
+  const nome = col.coluna_nome;
+  const qtd  = (_state.cards[colId] || []).length;
+  const cardsTxt = qtd === 1 ? '1 card' : `${qtd} cards`;
+  if (!confirm(
+    `Tem certeza que quer excluir a coluna "${nome}"?\n\n` +
+    `Ela tem ${cardsTxt}. Todos serão apagados junto, com comentários e anexos.\n` +
+    `Isso NÃO pode ser desfeito.`
+  )) return;
+  const digitado = prompt(`Para confirmar, digite o nome da coluna:\n\n${nome}`);
+  if (digitado === null) return;
+  if (digitado.trim().toLowerCase() !== nome.trim().toLowerCase()) {
+    alert('O nome digitado não confere. A coluna NÃO foi excluída.');
+    return;
+  }
   const { error } = await KanbanColunas.delete(colId);
   if (error) { alert('Erro: ' + error.message); return; }
   _state.columns = _state.columns.filter(c => c.coluna_id !== colId);
