@@ -447,10 +447,10 @@ legend{padding:0 6px;font-weight:700;font-size:13.5px}
 .pv-cmp .h{color:var(--muted);font-size:11.5px}
 .pv-cmp span:nth-child(3n),.pv-cmp span:nth-child(3n+2){text-align:right;font-variant-numeric:tabular-nums}
 .pv-cmp .w{color:var(--warn);font-weight:700}
-.cfg-tab{margin:16px 0 0}
+.cfg-tab{margin:16px 0 0;min-width:0}
 .cfg-tab table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
-.cfg-tab th{font-size:11.5px;font-weight:700;color:var(--muted);text-align:right;padding:6px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
-.cfg-tab td{text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
+.cfg-tab th{font-size:11.5px;font-weight:700;color:var(--muted);text-align:right;padding:6px 8px;border-bottom:1px solid var(--line2);white-space:nowrap}
+.cfg-tab td{text-align:right;padding:8px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
 .cfg-tab th:first-child,.cfg-tab td:first-child{text-align:left}
 .cfg-tab td small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap}
 .cfg-tab tr.grp th{text-align:center;color:var(--text2);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:4px 10px 6px;border-bottom:0}
@@ -1973,11 +1973,11 @@ function renderCfgPrev(){
   if(!E)for(let i=0;i<n;i++){const x=S[i];if(!x)continue;const je=jaEntra(p,x),g=x.proj-x.fat;
     tr+='<tr data-act="planoLinha" data-i="'+i+'"'+(i===li?' class="sel"':'')+'>'+mesTd(i)+
       '<td><b>'+brlC(x.fat)+'</b>'+(p.metaMes&&p.metaMes[ymAdd(ini,i)]>0?'<small>ajustada</small>':'')+'</td>'+
-      '<td>'+brlC(je)+(R&&x.rec>0.5?'<small>'+brlC(x.base)+' + '+brlC(x.rec)+' de clientes novos</small>':'')+'</td>'+
+      '<td>'+brlC(je)+(R&&x.rec>0.5?'<small>'+brlC(x.base)+' + '+brlC(x.rec)+'<br>de clientes novos</small>':'')+'</td>'+
       (rc?'<td>'+(x.rec>0.5?brlC(x.rec):'—')+'</td>':'')+
       '<td>'+(x.novas>0.5?brlC(x.novas)+'<small>'+int(x.novos)+' × '+brl(x.ticket)+(!x.fw&&s<1?' · '+pct(s,0)+' da mídia':'')+'</small>':'—<small>meta já coberta</small>')+'</td>'+
       '<td><b>'+brlC(x.fw?x.proj:Math.max(x.fat,je+(R?0:x.rec)))+'</b><small>'+(!x.fw?'fecha a meta':Math.abs(g)<0.5?'na meta':g>0?'<span class="pos-t">+'+brlC(g)+'</span> sobre a meta':'<span class="neg-t">−'+brlC(-g)+'</span> da meta')+'</small></td>'+
-      '<td><b>'+(x.inv!=null?brlC(x.inv):'—')+'</b><small>'+(x.inv==null?'informe o CPL':(x.fw?(x.invAjuste?'ajustada':'investimento')+(g<-0.5?' · meta pede '+brlC(x.invMeta):''):'o que a meta pede')+(x.roas?' · ROAS '+x1(x.roas)+(x.fw&&x.roasMeta!=null&&Math.abs(x.roasMeta-x.roas)>=0.05?(x.roasMeta>0.005?' (meta pede '+x1(x.roasMeta)+')':' (meta já coberta)'):''):''))+'</small></td>'+
+      '<td><b>'+(x.inv!=null?brlC(x.inv):'—')+'</b><small>'+(x.inv==null?'informe o CPL':(x.fw?(x.invAjuste?'ajustada':'investimento')+(g<-0.5?' · meta pede '+brlC(x.invMeta):''):'o que a meta pede')+(x.roas?(x.fw?'<br>':' · ')+'ROAS '+x1(x.roas)+(x.fw&&x.roasMeta!=null&&Math.abs(x.roasMeta-x.roas)>=0.05?(x.roasMeta>0.005?' · meta pede '+x1(x.roasMeta):' · meta já coberta'):''):''))+'</small></td>'+
       '<td>'+int(x.leads)+'<small>'+(x.inv!=null&&x.cpl?brlC(x.inv)+' ÷ '+brl2(x.cpl):'')+'</small></td></tr>';}
   else for(let i=0;i<n;i++){const x=S[i];if(!x)continue;
     tr+='<tr data-act="planoLinha" data-i="'+i+'"'+(i===li?' class="sel"':'')+'><td><button type="button" class="lnk" data-act="planoLinha" data-i="'+i+'" aria-pressed="'+(i===li)+'">Mês '+(i+1)+'</button><small>'+ymCurto(ymAdd(ini,i))+' · '+FASES[faseIdxDoMes(p,i)].nome+'</small></td>'+
