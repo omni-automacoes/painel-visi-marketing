@@ -217,6 +217,12 @@ svg text{font-family:var(--font)}
 .lt-kv b{color:var(--text);font-weight:700;text-align:right}
 .lt-n{font-size:12.5px;color:var(--muted);margin:10px 2px 0}
 .vl{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+/* vendas lançadas: luz verde leve, para achar rápido onde se lança */
+.card.venda{background:radial-gradient(130% 130% at 100% 0%,color-mix(in srgb,var(--good) 15%,transparent) 0%,color-mix(in srgb,var(--good) 4%,transparent) 42%,transparent 66%),var(--card);border-color:color-mix(in srgb,var(--good) 34%,var(--line));box-shadow:0 0 28px color-mix(in srgb,var(--good) 10%,transparent)}
+.card.venda .sq{color:var(--good);background:color-mix(in srgb,var(--good) 14%,var(--ico))}
+.vl .btn{color:var(--good);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--good) 45%,transparent)}
+.vl .btn:hover{box-shadow:inset 0 0 0 1px var(--good)}
+.vl.dest{margin-top:18px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--good) 34%,var(--line));border-radius:14px;background:radial-gradient(130% 160% at 100% 0%,color-mix(in srgb,var(--good) 15%,transparent) 0%,transparent 62%),var(--card2);box-shadow:0 0 22px color-mix(in srgb,var(--good) 9%,transparent)}
 .vl-l{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2);padding:4px 0}
 .vl-l b{color:var(--text)}
 .vl-l .x{margin-left:auto;background:none;border:0;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:2px 6px;border-radius:6px}
@@ -309,7 +315,15 @@ svg text{font-family:var(--font)}
 .rs .bar{margin:10px 0}
 .rs-f{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:8px}
 .rs-f b{color:var(--text)}
-.ap-g+.ap-g{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+/* Atendimento: tempo numa faixa na largura toda e, embaixo, os apontamentos em colunas (textos longos não esticam o tempo) */
+.aud-v{display:grid;gap:20px}
+.tr-g{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:20px 32px;align-items:start}
+.tr-g .tr-ch,.tr-g .wk{margin-bottom:0}
+.tr-g .rs{margin:0}
+.tr-g .tr-s{margin-bottom:0}
+.tr-g .tr-s+.rs{margin-top:16px}
+.ap-c{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0 28px;align-items:start}
+.ap-c .ap-g+.ap-g{padding-left:28px;border-left:1px solid var(--line);align-self:stretch}
 .ap-g h4{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--text2);margin:0 0 8px}
 .ap-g h4 .cnt{font-size:11.5px;font-weight:800;color:var(--sc);background:color-mix(in srgb,var(--sc) 15%,transparent);border-radius:7px;padding:1px 8px}
 .ap-g ul{list-style:none;margin:0;padding:0;display:grid;gap:7px}
@@ -501,7 +515,9 @@ body:not(.embed) #btnTela{display:none}
   .kpis.m .fat{grid-column:1/-1}
   .fz-g{grid-template-columns:minmax(0,1fr)}
 }
-@media (max-width:900px){.duo{grid-template-columns:minmax(0,1fr)}.cfg-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px){.duo{grid-template-columns:minmax(0,1fr)}.cfg-grid{grid-template-columns:minmax(0,1fr)}
+  .tr-g,.ap-c{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
+  .ap-c .ap-g+.ap-g{margin-top:16px;padding:16px 0 0;border-left:0;border-top:1px solid var(--line)}}
 @media (max-width:640px){
   .kpis,.kpis.m{grid-template-columns:minmax(0,1fr)}
   .kc{min-height:0}
@@ -1606,7 +1622,7 @@ function vendasLancHTML(p,i,c){
   const ym=ymAdd(p.inicio,i),lv=(p.vendasLanc&&p.vendasLanc[ym])||[],R=recorrente(p),un=R?'/mês':'';
   const it=lv.map(v=>'<div class="vl-l"><span><b>'+int(v.qtd)+' × '+brl(v.valor)+un+'</b>'+(v.desc?' · '+esc(v.desc):'')+'</span><button type="button" class="x so-gestor" data-act="delVenda" data-id="'+esc(v.id)+'" aria-label="Apagar lançamento" title="Apagar lançamento">×</button></div>').join('');
   const fa=c&&!c.lanc&&c.fv!=null?'<div class="vl-o">Sem venda lançada: o número vem dos fechados do Auditor ('+int(c.fv)+').</div>':'';
-  return '<div class="vl">'+it+(lv.length?'<div class="vl-o">Lançadas à mão: valem por cima dos fechados do Auditor.</div>':fa)+
+  return '<div class="vl'+(R?'':' dest')+'">'+it+(lv.length?'<div class="vl-o">Lançadas à mão: valem por cima dos fechados do Auditor.</div>':fa)+
     '<button type="button" class="btn ghost so-gestor" data-act="lancarVenda">+ Lançar venda</button></div>';
 }
 function funilHTML(p,c,i){
@@ -1708,7 +1724,7 @@ function ltvHTML(p,i,c){
   let tot=0,ativos=0,inv=0,totV=0,ativosV=0;
   for(let j=0;j<=i;j++){const cj=calc(p,j);if(!cj||cj.vendas==null)continue;const fm=ficaNoMes(rr,i-j);tot+=cj.vendas;ativos+=cj.vendas*fm;totV+=mens(cj)*rr.fica;ativosV+=mens(cj)*fm;if(cj.inv!=null)inv+=cj.inv;}
   const kv=(a,b)=>'<div class="lt-kv"><span>'+a+'</span><b>'+b+'</b></div>';
-  const c1='<div class="card pane"><div class="pane-h"><span class="sq ac">'+ic('users')+'</span>Clientes novos em '+ymNome(ym)+sf+'</div>'+
+  const c1='<div class="card pane'+(E?'':' venda')+'"><div class="pane-h"><span class="sq ac">'+ic('users')+'</span>Clientes novos em '+ymNome(ym)+sf+'</div>'+
     '<div class="lt-v">'+(nM!=null?int(nM):'—')+'</div><div class="lt-s">'+(nec?'Plano'+sf+': '+int(nec.vendas*c.frac):'clientes novos no mês')+'</div>'+
     (nM!=null?kv('Mensalidades que eles somam',brl(c.lanc?c.lanc.valor:nM*T)+' por mês')+kv('Valor no contrato (LTV)',brl((c.lanc?c.lanc.valor:nM*T)*rr.fica)):'')+
     (E?'':vendasLancHTML(p,i,c))+'</div>';
@@ -1725,7 +1741,7 @@ function audHTML(p,i,c){
   const A=CTX.auditor;
   const head='<div class="sec-h"><h2>Atendimento</h2><span class="aux"'+(A.estado==='ok'&&A.velho?' style="color:var(--warn)"':'')+'>'+(A.estado==='ok'?(A.velho?'Auditor comercial · parado, última atualização ':'Auditor comercial · atualizado ')+quando(A.atualizadoEm):'Auditor comercial')+'</span></div>';
   if(!temAlgum)return head+'<section class="card empty"><h3>'+(p.auditorCliente?'O Auditor ainda não trouxe dados deste cliente':'Projeto ainda não ligado ao Auditor')+'</h3><p>'+(p.auditorCliente?'O espelho do Auditor roda a cada 12 horas. Quando rodar, aparecem aqui o tempo de resposta, os leads sem resposta e as objeções da semana.':'Escolha o cliente do Auditor em Projeto e meta para ver o tempo de resposta, os leads sem resposta e as objeções da semana.')+'</p></section>';
-  return head+'<section class="duo" style="margin-top:0">'+tempoHTML(p,i,c)+apontouHTML(p,i)+'</section>';
+  return head+'<section class="aud-v">'+tempoHTML(p,i,c)+apontouHTML(p,i)+'</section>';
 }
 function tempoHTML(p,i,c){
   const a=audMes(p,i),tm=tempoMedio(a),alvo=tAlvo(p),k=nivelTempo(tm,alvo),ih=idxHoje(p);
@@ -1738,31 +1754,33 @@ function tempoHTML(p,i,c){
     delta=Math.round(Math.abs(dm))<1?'<span>Igual a '+ymNome(ymAdd(p.inicio,ant.i))+'</span>':
       '<span><b class="'+(dm<0?'pos-t':'neg-t')+'">'+(dm<0?'↓ ':'↑ ')+fmtMin(Math.abs(dm))+' ('+(dm<0?'−':'+')+pct(Math.abs(r),0)+')</b> sobre '+ymNome(ymAdd(p.inicio,ant.i))+'</span>';}
   const manual=a.tMin!=null&&tempoAuto(a)!=null;
-  h+='<div class="tr-top s-'+k+'"><div class="tr-v">'+fmtMin(tm)+'</div><span class="badge"><i class="dot"></i>'+lb+'</span></div>'+
+  const topo='<div class="tr-top s-'+k+'"><div class="tr-v">'+fmtMin(tm)+'</div><span class="badge"><i class="dot"></i>'+lb+'</span></div>'+
     '<div class="tr-s"><span>Alvo: <b>até '+fmtMin(alvo)+'</b></span>'+delta+
       (!manual&&a.pQtd!=null?'<span>1ª resposta de '+int(a.pQtd)+' leads de campanha'+(i===ih?' até hoje':'')+'</span>':a.tQtd>0&&!manual?'<span>'+int(a.tQtd)+' respostas medidas'+(i===ih?' até hoje':'')+'</span>':'')+
       (manual?'<span>Digitado na tela (Auditor: '+fmtMin(tempoAuto(a))+') <button type="button" class="lnk so-gestor" data-act="tempoAuto">voltar ao Auditor</button></span>':'')+'</div>';
   /* evolução mês a mês, até o mês atual */
-  const fim=Math.min(ih,nMeses(p)-1),cols=[];
+  const fim=Math.min(ih,nMeses(p)-1),cols=[];let evol='',sem='',lidos='';
   for(let j=0;j<=fim;j++)cols.push({j,t:tempoMedio(audMes(p,j))});
   if(cols.filter(x=>x.t!=null).length>1){
     const teto=Math.max(alvo,...cols.map(x=>x.t||0))*1.28,P=v=>clamp(v/teto*100,0,100);
-    h+='<div class="tr-h"><span>Mês a mês</span><span class="lg"><i></i>alvo '+fmtMin(alvo)+'</span></div><div class="tr-ch">'+
+    evol='<div class="tr-h"><span>Mês a mês</span><span class="lg"><i></i>alvo '+fmtMin(alvo)+'</span></div><div class="tr-ch">'+
       cols.map(x=>'<div class="tr-col s-'+nivelTempo(x.t,alvo)+(x.j===i?' on':'')+'"><div class="tr-plot">'+(x.t!=null?'<i style="height:'+P(x.t).toFixed(1)+'%"></i><span style="bottom:calc('+P(x.t).toFixed(1)+'% + 4px)">'+fmtMin(x.t)+'</span>':'<span style="bottom:4px">—</span>')+'</div>'+
         '<div class="tr-lab">'+ymCurto(ymAdd(p.inicio,x.j)).split('/')[0]+(x.j===ih&&x.t!=null?' · parcial':'')+'</div></div>').join('')+
       '<div class="tr-ov"><i style="bottom:'+P(alvo).toFixed(1)+'%"></i></div></div>';
   }
   /* semanas do mês */
   if(a.semanas&&a.semanas.length&&a.tMin==null)
-    h+='<div class="tr-h"><span>Semanas de '+ymNome(ymAdd(p.inicio,i))+'</span></div><div class="wk">'+a.semanas.map(w=>'<div class="s-'+nivelTempo(w[1],alvo)+'">'+esc(w[0])+'<b><span class="dot"></span>'+fmtMin(w[1])+'</b></div>').join('')+'</div>';
+    sem='<div class="tr-h"><span>Semanas de '+ymNome(ymAdd(p.inicio,i))+'</span></div><div class="wk">'+a.semanas.map(w=>'<div class="s-'+nivelTempo(w[1],alvo)+'">'+esc(w[0])+'<b><span class="dot"></span>'+fmtMin(w[1])+'</b></div>').join('')+'</div>';
   /* leads respondidos */
   if(a.semResp!=null&&c&&c.leads>0){
     const resp=Math.max(0,c.leads-a.semResp),r=resp/c.leads,sr=a.semResp/c.leads,kr=sr<=0.05?'ok':sr<=0.1?'atencao':'critico';
-    h+='<div class="rs s-'+kr+'"><div class="rs-h"><span>Leads respondidos</span><b>'+int(resp)+' de '+int(c.leads)+'</b><em>'+pct(r,0)+'</em></div>'+
+    lidos='<div class="rs s-'+kr+'"><div class="rs-h"><span>Leads respondidos</span><b>'+int(resp)+' de '+int(c.leads)+'</b><em>'+pct(r,0)+'</em></div>'+
       '<div class="bar"><i style="width:'+(r*100).toFixed(1)+'%"></i></div>'+
-      '<div class="rs-f"><span class="dot"></span><span><b>'+int(a.semResp)+' leads</b> sem nenhuma resposta'+(i===ih?' até hoje':'')+'</span></div></div>';
+      '<div class="rs-f"><span class="dot"></span><span><b>'+int(a.semResp)+(a.semResp===1?' lead':' leads')+'</b> sem nenhuma resposta'+(i===ih?' até hoje':'')+'</span></div></div>';
   }
-  return h+'<div class="fn-note">'+(a.pQtd!=null&&!manual?'Resposta típica, como no Auditor: 70% dos leads de campanha tiveram a 1ª resposta nesse tempo ou menos (sem os dias em que a captura falhou). ':'')+'Conta só o horário comercial: segunda a sexta, das 8h às 18h, sem o intervalo das 12h às 13h. Lead que chega fora do horário conta a partir da abertura seguinte.</div></div>';
+  /* até 3 colunas: com a evolução e as semanas, os leads respondidos ficam embaixo do tempo */
+  const junta=evol&&sem,blocos=[topo+(junta?lidos:''),evol,sem,junta?'':lidos].filter(Boolean);
+  return h+'<div class="tr-g">'+blocos.map(b=>'<div>'+b+'</div>').join('')+'</div><div class="fn-note">'+(a.pQtd!=null&&!manual?'Resposta típica, como no Auditor: 70% dos leads de campanha tiveram a 1ª resposta nesse tempo ou menos (sem os dias em que a captura falhou). ':'')+'Conta só o horário comercial: segunda a sexta, das 8h às 18h, sem o intervalo das 12h às 13h. Lead que chega fora do horário conta a partir da abertura seguinte.</div></div>';
 }
 function apontouHTML(p,i){
   const ih=idxHoje(p),a=audMes(p,i);
@@ -1771,7 +1789,7 @@ function apontouHTML(p,i){
   let h='<div class="card pane"><div class="pane-h"><span class="sq ac">'+ic('alert')+'</span>O que o Auditor apontou'+(fb?'<span class="aux">'+esc(fb.sem)+(fb.n>0?' · '+int(fb.n)+' conversas':'')+'</span>':'')+'</div>';
   if(!fb)return h+'<p class="aud-vz">Sem feedback do Auditor em '+ymNome(ymAdd(p.inicio,i))+'. A IA lê as conversas e manda o resumo toda sexta-feira.</p></div>';
   const g=[['Objeções não tratadas',fb.obj,'critico'],['Gargalos no atendimento',fb.gar,'atencao'],['Sugestões da IA',fb.sug,'info']].filter(x=>x[1]&&x[1].length);
-  h+=g.map(x=>'<div class="ap-g s-'+x[2]+'"><h4>'+x[0]+'<span class="cnt">'+x[1].length+'</span></h4><ul>'+x[1].map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div>').join('');
+  h+='<div class="ap-c">'+g.map(x=>'<div class="ap-g s-'+x[2]+'"><h4>'+x[0]+'<span class="cnt">'+x[1].length+'</span></h4><ul>'+x[1].map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div>').join('')+'</div>';
   if(de!==i)h+='<div class="ap-n">Último feedback, de '+ymNome(ymAdd(p.inicio,de))+'. O desta semana sai na sexta-feira.</div>';
   return h+'</div>';
 }
