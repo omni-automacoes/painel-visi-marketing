@@ -3,7 +3,7 @@
  */
 
 import { today, staggerAnimation } from '../js/utils.js';
-import { FinanceiroReceitas, FinanceiroDespesas, FinanceiroMensalidadesIgnoradas, Clientes } from '../js/db.js';
+import { FinanceiroReceitas, FinanceiroDespesas, FinanceiroMensalidadesIgnoradas, FinanceiroCaixaInicial, Clientes } from '../js/db.js';
 import UserStore from '../js/userStore.js';
 
 // ── Helper de Período Atual e Gerador Dinâmico ──────────────────────
@@ -40,7 +40,15 @@ let _state = {
   clientes: [],
   ignoradas: new Set(),   // 'clienteId|YYYY-MM' — mensalidades excluídas que não devem ser recriadas
   selectedPeriod: _getCurrentPeriod(),
+  caixa: null,            // { data_inicio, saldo_inicial }, ou null enquanto não for definido
+  erroCarga: false,
+  abas: _abasLimpas(),    // filtro, busca e seleção das abas Receber e Pagar
 };
+
+function _abasLimpas() {
+  const limpa = () => ({ filtro: 'todos', busca: '', sel: new Set() });
+  return { receita: limpa(), despesa: limpa() };
+}
 
 // Mês ('YYYY-MM') de uma data de vencimento, no mesmo critério da sincronização
 function _periodoKey(vencimentoIso) {
@@ -106,7 +114,7 @@ function _perguntarDesativarCliente(receita, cliente, qtdFuturas) {
             </div>
             <div class="fin-form-group">
               <label class="fin-form-label" for="fin-dz-receita">Receita perdida (R$)</label>
-              <input class="fin-form-input" id="fin-dz-receita" type="number" step="0.01" min="0" value="${valorSugerido || ''}" />
+              <input class="fin-form-input" id="fin-dz-receita" type="text" inputmode="decimal" autocomplete="off" value="${valorSugerido ? _valorParaCampo(valorSugerido) : ''}" />
             </div>
           </div>
           <div class="fin-form-group">
@@ -120,6 +128,7 @@ function _perguntarDesativarCliente(receita, cliente, qtdFuturas) {
         </div>
       </div>`;
     document.body.appendChild(overlay);
+    _ligarCampoValor(overlay.querySelector('#fin-dz-receita'));
 
     const encerrar = (resultado) => {
       document.removeEventListener('keydown', onKey, true);
@@ -146,7 +155,7 @@ function _perguntarDesativarCliente(receita, cliente, qtdFuturas) {
         encerrar({
           desativar: true,
           data,
-          receitaPerdida: parseFloat(overlay.querySelector('#fin-dz-receita').value) || null,
+          receitaPerdida: _lerValorBR(overlay.querySelector('#fin-dz-receita').value) || null,
           motivo: overlay.querySelector('#fin-dz-motivo').value.trim() || null,
         });
       }
@@ -239,26 +248,6 @@ function _toInputDate(isoString) {
   } catch (e) {
     return '';
   }
-}
-
-// Filtro de período em memória
-function _filterByPeriod(items, periodStr, dateKey) {
-  const monthMap = {
-    "Janeiro": 0, "Fevereiro": 1, "Março": 2, "Abril": 3, "Maio": 4, "Junho": 5,
-    "Julho": 6, "Agosto": 7, "Setembro": 8, "Outubro": 9, "Novembro": 10, "Dezembro": 11
-  };
-  const parts = periodStr.split(' ');
-  if (parts.length < 2) return items;
-  const monthName = parts[0];
-  const year = parseInt(parts[1], 10);
-  const targetMonth = monthMap[monthName];
-
-  return items.filter(item => {
-    const val = item[dateKey];
-    if (!val) return false;
-    const date = new Date(val);
-    return date.getUTCFullYear() === year && date.getUTCMonth() === targetMonth;
-  });
 }
 
 function _getPreviousPeriod(periodStr) {
@@ -412,7 +401,7 @@ function _renderModalDynamicFields(tipo) {
       <div class="fin-form-row">
         <div class="fin-form-group">
           <label class="fin-form-label" for="fin-valor" id="fin-valor-label">Valor (R$)</label>
-          <input class="fin-form-input" id="fin-valor" type="number" step="0.01" placeholder="Ex: 1500" required />
+          <input class="fin-form-input" id="fin-valor" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex: 1500" required />
         </div>
         <div class="fin-form-group">
           <label class="fin-form-label" for="fin-tipo-fat">Tipo</label>
@@ -461,7 +450,7 @@ function _renderModalDynamicFields(tipo) {
       <div class="fin-form-row">
         <div class="fin-form-group">
           <label class="fin-form-label" for="fin-valor" id="fin-valor-label">Valor (R$)</label>
-          <input class="fin-form-input" id="fin-valor" type="number" step="0.01" placeholder="Ex: 1000" required />
+          <input class="fin-form-input" id="fin-valor" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex: 1000" required />
         </div>
         <div class="fin-form-group">
           <label class="fin-form-label" for="fin-tipo-fat">Tipo</label>
@@ -496,6 +485,8 @@ function _renderModalDynamicFields(tipo) {
       </div>
     `;
   }
+
+  _ligarCampoValor(document.getElementById('fin-valor'));
 
   // Monitora se o cliente é avulso
   const clientSelect = document.getElementById('fin-form-cliente');
@@ -605,7 +596,7 @@ function _abrirModalNovaMovimentacao() {
 
   document.getElementById('fin-modal-save').addEventListener('click', async () => {
     const isReceita = overlay.querySelector('input[name="mov_tipo"]:checked').value === 'receita';
-    const valor = parseFloat(document.getElementById('fin-valor').value);
+    const valor = _lerValorBR(document.getElementById('fin-valor').value);
     const desc = document.getElementById('fin-desc').value;
     const venc = document.getElementById('fin-venc').value;
     const status = document.getElementById('fin-status').value;
@@ -789,7 +780,7 @@ function _abrirModalEdicaoReceita(r) {
       <div class="fin-form-row">
         <div class="fin-form-group">
           <label class="fin-form-label" for="fin-valor">Valor (R$)</label>
-          <input class="fin-form-input" id="fin-valor" type="number" step="0.01" value="${r.receita_valor}" required />
+          <input class="fin-form-input" id="fin-valor" type="text" inputmode="decimal" autocomplete="off" value="${_valorParaCampo(r.receita_valor)}" required />
         </div>
         <div class="fin-form-group">
           <label class="fin-form-label" for="fin-tipo-fat">Tipo</label>
@@ -829,6 +820,7 @@ function _abrirModalEdicaoReceita(r) {
     </div>
   `;
   document.body.appendChild(overlay);
+  _ligarCampoValor(document.getElementById('fin-valor'));
 
   const clientSelect = document.getElementById('fin-form-cliente');
   const avulsoGroup = document.getElementById('fin-nome-avulso-group');
@@ -879,7 +871,7 @@ function _abrirModalEdicaoReceita(r) {
 
   // Salvar
   document.getElementById('fin-modal-save').addEventListener('click', async () => {
-    const valor = parseFloat(document.getElementById('fin-valor').value);
+    const valor = _lerValorBR(document.getElementById('fin-valor').value);
     const desc = document.getElementById('fin-desc').value;
     const venc = document.getElementById('fin-venc').value;
     const status = document.getElementById('fin-status').value;
@@ -963,7 +955,7 @@ function _abrirModalEdicaoDespesa(d) {
       <div class="fin-form-row">
         <div class="fin-form-group">
           <label class="fin-form-label" for="fin-valor">Valor (R$)</label>
-          <input class="fin-form-input" id="fin-valor" type="number" step="0.01" value="${d.despesa_valor}" required />
+          <input class="fin-form-input" id="fin-valor" type="text" inputmode="decimal" autocomplete="off" value="${_valorParaCampo(d.despesa_valor)}" required />
         </div>
         <div class="fin-form-group">
           <label class="fin-form-label" for="fin-tipo-fat">Tipo</label>
@@ -1003,6 +995,7 @@ function _abrirModalEdicaoDespesa(d) {
     </div>
   `;
   document.body.appendChild(overlay);
+  _ligarCampoValor(document.getElementById('fin-valor'));
 
   const statusSelect = document.getElementById('fin-status');
   const dateGroup = document.getElementById('fin-rec-pag-group');
@@ -1042,7 +1035,7 @@ function _abrirModalEdicaoDespesa(d) {
 
   // Salvar
   document.getElementById('fin-modal-save').addEventListener('click', async () => {
-    const valor = parseFloat(document.getElementById('fin-valor').value);
+    const valor = _lerValorBR(document.getElementById('fin-valor').value);
     const desc = document.getElementById('fin-desc').value;
     const venc = document.getElementById('fin-venc').value;
     const status = document.getElementById('fin-status').value;
@@ -1179,20 +1172,19 @@ async function _sincronizarMensalidadesPeriodo(periodStr, silencioso = false, in
 
 // Carregamento de dados dinâmico e atualização da UI
 async function _loadData() {
-  // Mostra loading nos KPIs e tabelas
-  document.getElementById('kpi-receitas')?.classList.add('smc-loading');
-  document.getElementById('kpi-despesas')?.classList.add('smc-loading');
-  document.getElementById('kpi-saldo')?.classList.add('smc-loading');
-
   const { data: recs, error: errRec } = await FinanceiroReceitas.getAll();
   const { data: desps, error: errDes } = await FinanceiroDespesas.getAll();
   const { data: clis, error: errCli } = await Clientes.getAll();
   const { data: ignoradas, error: errIgn } = await FinanceiroMensalidadesIgnoradas.getAll();
+  const { data: caixa, error: errCaixa } = await FinanceiroCaixaInicial.get();
 
   if (errRec || errDes || errCli) {
     console.error("Erro no Supabase:", { errRec, errDes, errCli });
     _showToast("Erro ao carregar dados do Supabase.");
   }
+  if (errCaixa) console.error('[Financeiro] Erro ao carregar saldo inicial:', errCaixa);
+  _state.caixa = caixa || null;
+  _state.erroCarga = !!(errRec || errDes);
   if (errIgn) console.error('[Financeiro] Erro ao carregar mensalidades excluídas:', errIgn);
   _state.ignoradas = new Set((ignoradas || []).map(i => `${i.cliente_id}|${i.periodo}`));
 
@@ -1203,255 +1195,571 @@ async function _loadData() {
   // Sincroniza automaticamente as mensalidades dos clientes ativos para o mês selecionado
   await _sincronizarMensalidadesPeriodo(_state.selectedPeriod, true);
 
-  // Remove animação de loading e atualiza a view
-  document.getElementById('kpi-receitas')?.classList.remove('smc-loading');
-  document.getElementById('kpi-despesas')?.classList.remove('smc-loading');
-  document.getElementById('kpi-saldo')?.classList.remove('smc-loading');
-
   _renderAll();
 }
 
+// ── Visão geral, Receber e Pagar ────────────────────────────────────
+const _TIPOS = {
+  receita: {
+    nomePlural: 'receitas', feito: 'Recebido', feitos: 'Recebidos', dataFeito: 'Data do recebimento', valorFeito: 'Valor recebido',
+    lista: () => _state.receitas, api: FinanceiroReceitas,
+    campos: { id: 'receita_id', valor: 'receita_valor', status: 'receita_status', tipo: 'receita_tipo', baixa: 'data_recebimento' },
+  },
+  despesa: {
+    nomePlural: 'despesas', feito: 'Pago', feitos: 'Pagos', dataFeito: 'Data do pagamento', valorFeito: 'Valor pago',
+    lista: () => _state.despesas, api: FinanceiroDespesas,
+    campos: { id: 'despesa_id', valor: 'despesa_valor', status: 'despesa_status', tipo: 'despesa_tipo', baixa: 'data_pagamento' },
+  },
+};
+
+/** Data de hoje em Brasília ('YYYY-MM-DD') */
+function _hojeIso() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+}
+
+function _diasEntre(de, ate) {
+  return Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / 86400000);
+}
+
+function _plural(n, um, varios) {
+  return `${n} ${n === 1 ? um : varios}`;
+}
+
+function _somar(itens) {
+  return itens.reduce((acc, i) => acc + i.valor, 0);
+}
+
+/** Mês selecionado no filtro ('YYYY-MM') */
+function _mesSelecionado() {
+  return _getDefaultDueDateForPeriod(_state.selectedPeriod).slice(0, 7);
+}
+
+/**
+ * Lançamentos num formato comum a receitas e despesas. A situação sai das datas:
+ * o que passou do vencimento sem baixa está atrasado, mesmo com status "Pendente".
+ */
+function _lancamentos(tipo) {
+  const { campos, lista } = _TIPOS[tipo];
+  const hoje = _hojeIso();
+  const nomes = new Map(_state.clientes.map(c => [Number(c.cliente_id), c.cliente_nome]));
+
+  return lista().map(o => {
+    const status = (o[campos.status] || '').trim().toLowerCase();
+    const venc = _toInputDate(o.data_vencimento);
+    const situacao = status === 'pago' ? 'pago'
+      : status === 'cancelado' ? 'cancelado'
+      : venc && venc < hoje ? 'atrasado' : 'aberto';
+    return {
+      tipo,
+      id: Number(o[campos.id]),
+      nome: tipo === 'receita'
+        ? ((o.cliente_id && nomes.get(Number(o.cliente_id))) || o.receita_nome || 'Lançamento Avulso')
+        : (o.despesa_nome || 'Despesa'),
+      grupo: o.cliente_id ? `c${o.cliente_id}` : `n${o.receita_nome || ''}`,
+      desc: (tipo === 'receita' ? o.receita_descricao : o.despesa_categoria) || '',
+      recorrencia: o[campos.tipo] || '',
+      valor: Number(o[campos.valor]) || 0,
+      venc,
+      // Lançamento marcado como pago sem data usa o vencimento
+      baixa: status === 'pago' ? (_toInputDate(o[campos.baixa]) || venc) : '',
+      situacao,
+    };
+  });
+}
+
+/** Antes da data de início do caixa os lançamentos não contam como atraso */
+function _contaNoControle(l) {
+  return !_state.caixa || l.venc >= _state.caixa.data_inicio;
+}
+
+/** Itens da aba: os do mês selecionado e os atrasados de meses anteriores */
+function _itensDaAba(tipo) {
+  const mes = _mesSelecionado();
+  return _lancamentos(tipo).filter(l =>
+    l.venc.startsWith(mes) || (l.situacao === 'atrasado' && l.venc < mes && _contaNoControle(l)));
+}
+
+function _itensVisiveis(tipo) {
+  const { filtro, busca } = _state.abas[tipo];
+  const termo = busca.trim().toLowerCase();
+  const ordem = { atrasado: 0, aberto: 1, pago: 2, cancelado: 3 };
+  return _itensDaAba(tipo)
+    .filter(l => filtro === 'todos' || l.situacao === filtro)
+    .filter(l => !termo || `${l.nome} ${l.desc}`.toLowerCase().includes(termo))
+    .sort((a, b) => ordem[a.situacao] - ordem[b.situacao]
+      || a.venc.localeCompare(b.venc) || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+function _textoSituacao(l) {
+  if (l.situacao === 'pago') return `<span class="fin-sit-pago">${_TIPOS[l.tipo].feito} em ${_formatISODate(l.baixa)}</span>`;
+  if (l.situacao === 'cancelado') return '<span class="fin-sit-neutra">Cancelado</span>';
+  const dias = _diasEntre(_hojeIso(), l.venc);
+  if (l.situacao === 'atrasado') return `<span class="fin-sit-atrasado">Atrasado há ${_plural(-dias, 'dia', 'dias')}</span>`;
+  if (dias === 0) return '<span class="fin-sit-aberto">Vence hoje</span>';
+  if (dias === 1) return '<span class="fin-sit-aberto">Vence amanhã</span>';
+  return `<span class="${dias <= 7 ? 'fin-sit-aberto' : 'fin-sit-neutra'}">Vence em ${dias} dias</span>`;
+}
+
+function _botaoBaixa(tipo, ids) {
+  return `<button class="btn btn-ghost fin-btn-baixa" data-fin="baixa" data-type="${tipo}" data-ids="${ids.join(',')}">Dar baixa</button>`;
+}
+
+function _linhaResumo({ nome, detalhe, valor, classeValor = '', tipo, ids }) {
+  return `
+    <div class="fin-resumo-linha">
+      <div class="fin-resumo-nome"><strong>${_esc(nome)}</strong><span>${detalhe}</span></div>
+      <div class="fin-resumo-valor ${classeValor}">${valor}</div>
+      ${_botaoBaixa(tipo, ids)}
+    </div>`;
+}
+
+/** Caixa: saldo inicial + tudo que entrou − tudo que saiu desde a data de início */
+function _htmlCaixa(receitas, despesas, mes, hoje) {
+  if (!_state.caixa) {
+    return `<div class="fin-kpi-valor fin-sit-neutra">Não definido</div>
+      <div class="fin-kpi-detalhe">Informe o saldo da conta e a data de início para ver o caixa</div>`;
+  }
+  const inicio = _state.caixa.data_inicio;
+  if (inicio > hoje) {
+    return `<div class="fin-kpi-valor">${_fmtBRL(_state.caixa.saldo_inicial)}</div>
+      <div class="fin-kpi-detalhe">A contagem começa em ${_formatISODate(inicio)}</div>`;
+  }
+  const realizado = l => l.situacao === 'pago' && l.baixa >= inicio;
+  const caixa = Number(_state.caixa.saldo_inicial) + _somar(receitas.filter(realizado)) - _somar(despesas.filter(realizado));
+
+  let detalhe = `Conta desde ${_formatISODate(inicio)}`;
+  if (mes === hoje.slice(0, 7)) {
+    const ateFimDoMes = l => l.venc.slice(0, 7) <= mes && _contaNoControle(l);
+    const aReceber = _somar(receitas.filter(l => l.situacao === 'aberto' && ateFimDoMes(l)));
+    const aPagar = _somar(despesas.filter(l => ['aberto', 'atrasado'].includes(l.situacao) && ateFimDoMes(l)));
+    detalhe = `Fim do mês: <strong>${_fmtBRL(caixa + aReceber - aPagar)}</strong>, sem contar os atrasados`;
+  }
+  return `<div class="fin-kpi-valor ${caixa < 0 ? 'fin-sit-atrasado' : 'fin-kpi-caixa'}">${_fmtBRL(caixa)}</div>
+    <div class="fin-kpi-detalhe">${detalhe}</div>`;
+}
+
+function _renderGeral() {
+  const el = document.getElementById('panel-geral');
+  if (!el) return;
+  if (_state.erroCarga) {
+    el.innerHTML = '<div class="fin-empty-state">Não foi possível carregar o Financeiro. Atualize a página para tentar de novo.</div>';
+    return;
+  }
+
+  const hoje = _hojeIso();
+  const mes = _mesSelecionado();
+  const doMes = l => l.venc.startsWith(mes) && l.situacao !== 'cancelado';
+  const pago = l => l.situacao === 'pago';
+  const pct = (parte, total) => total > 0 ? Math.round(parte / total * 100) : 0;
+
+  const receitas = _lancamentos('receita');
+  const despesas = _lancamentos('despesa');
+  const recPrevisto = _somar(receitas.filter(doMes));
+  const recFeito = _somar(receitas.filter(l => doMes(l) && pago(l)));
+  const desPrevisto = _somar(despesas.filter(doMes));
+  const desFeito = _somar(despesas.filter(l => doMes(l) && pago(l)));
+
+  // Atrasos de clientes
+  const atrasadas = receitas.filter(l => l.situacao === 'atrasado' && l.valor > 0 && _contaNoControle(l));
+  const anteriores = _somar(atrasadas.filter(l => l.venc.slice(0, 7) < mes));
+  const vencidoMes = _somar(receitas.filter(l => doMes(l) && l.venc < hoje && _contaNoControle(l)));
+  const inadimplencia = pct(_somar(atrasadas.filter(doMes)), vencidoMes);
+
+  const grupos = new Map();
+  atrasadas.forEach(l => {
+    const g = grupos.get(l.grupo) || { nome: l.nome, itens: [] };
+    g.itens.push(l);
+    grupos.set(l.grupo, g);
+  });
+  const devedores = [...grupos.values()]
+    .map(g => ({ ...g, valor: _somar(g.itens), dias: Math.max(...g.itens.map(l => _diasEntre(l.venc, hoje))) }))
+    .sort((a, b) => b.dias - a.dias || b.valor - a.valor);
+
+  // Próximos 7 dias, com as contas a pagar já vencidas no topo
+  const proximos = [...receitas, ...despesas]
+    .filter(l => l.situacao === 'aberto' && l.venc && _diasEntre(hoje, l.venc) <= 7)
+    .sort((a, b) => a.venc.localeCompare(b.venc) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const linhasVencidas = despesas
+    .filter(l => l.situacao === 'atrasado' && _contaNoControle(l))
+    .sort((a, b) => a.venc.localeCompare(b.venc))
+    .map(l => _linhaResumo({
+      nome: l.nome, detalhe: `<span class="fin-sit-atrasado">Conta vencida em ${_formatISODate(l.venc)}</span>`,
+      valor: `- ${_fmtBRL(l.valor)}`, tipo: 'despesa', ids: [l.id],
+    })).join('');
+
+  let ultimoDia = '';
+  const linhasProximos = proximos.map(l => {
+    const dia = l.venc === ultimoDia ? '' : `<div class="fin-resumo-dia">${new Date(`${l.venc}T12:00:00Z`)
+      .toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' })}</div>`;
+    ultimoDia = l.venc;
+    const entra = l.tipo === 'receita';
+    return dia + _linhaResumo({
+      nome: l.nome, detalhe: _esc(l.desc), valor: `${entra ? '+' : '-'} ${_fmtBRL(l.valor)}`,
+      classeValor: entra ? 'fin-sit-pago' : '', tipo: l.tipo, ids: [l.id],
+    });
+  }).join('');
+
+  el.innerHTML = `
+    <div class="fin-kpis">
+      <div class="fin-kpi">
+        <div class="fin-kpi-titulo">Saldo em caixa hoje <button class="fin-link" data-fin="caixa">${_state.caixa ? 'Ajustar' : 'Definir'}</button></div>
+        ${_htmlCaixa(receitas, despesas, mes, hoje)}
+      </div>
+      <div class="fin-kpi">
+        <div class="fin-kpi-titulo">Recebido no mês</div>
+        <div class="fin-kpi-valor">${_fmtBRL(recFeito)}</div>
+        <div class="fin-barra"><i style="width:${pct(recFeito, recPrevisto)}%; background:#34D399;"></i></div>
+        <div class="fin-kpi-detalhe">${pct(recFeito, recPrevisto)}% dos ${_fmtBRL(recPrevisto)} previstos</div>
+      </div>
+      <div class="fin-kpi">
+        <div class="fin-kpi-titulo">Pago no mês</div>
+        <div class="fin-kpi-valor">${_fmtBRL(desFeito)}</div>
+        <div class="fin-barra"><i style="width:${pct(desFeito, desPrevisto)}%; background:#9CA3AF;"></i></div>
+        <div class="fin-kpi-detalhe">${pct(desFeito, desPrevisto)}% dos ${_fmtBRL(desPrevisto)} previstos</div>
+      </div>
+      <div class="fin-kpi">
+        <div class="fin-kpi-titulo">Clientes em atraso</div>
+        <div class="fin-kpi-valor ${atrasadas.length ? 'fin-sit-atrasado' : ''}">${_fmtBRL(_somar(atrasadas))}</div>
+        <div class="fin-kpi-detalhe">Inadimplência do mês: <strong>${inadimplencia}%</strong> do que já venceu${
+          anteriores > 0 ? `<br>${_fmtBRL(anteriores)} de meses anteriores` : ''}</div>
+      </div>
+    </div>
+
+    <div class="fin-resumos">
+      <section class="fin-resumo">
+        <div class="fin-resumo-cab"><h2>Quem está devendo</h2><span>${_plural(devedores.length, 'cliente', 'clientes')}</span></div>
+        <div class="fin-resumo-lista">
+          ${devedores.map(d => _linhaResumo({
+            nome: d.nome,
+            detalhe: `<span class="fin-sit-atrasado">${_plural(d.dias, 'dia', 'dias')} de atraso</span>${d.itens.length > 1 ? ` em ${d.itens.length} cobranças` : ''}`,
+            valor: _fmtBRL(d.valor), tipo: 'receita', ids: d.itens.map(l => l.id),
+          })).join('') || '<div class="fin-empty-state">Nenhum cliente em atraso.</div>'}
+        </div>
+      </section>
+      <section class="fin-resumo">
+        <div class="fin-resumo-cab"><h2>Próximos 7 dias</h2><span>Entra ${_fmtBRL(_somar(proximos.filter(l => l.tipo === 'receita')))}, sai ${_fmtBRL(_somar(proximos.filter(l => l.tipo === 'despesa')))}</span></div>
+        <div class="fin-resumo-lista">
+          ${linhasVencidas}${linhasProximos || (linhasVencidas ? '' : '<div class="fin-empty-state">Nada vence nos próximos 7 dias.</div>')}
+        </div>
+      </section>
+    </div>`;
+}
+
+const _ICONE_LIXEIRA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
+
+function _renderLista(tipo) {
+  const painel = document.getElementById(`panel-${tipo}`);
+  if (!painel) return;
+  const aba = _state.abas[tipo];
+  const info = _TIPOS[tipo];
+  const itens = _itensDaAba(tipo);
+  const visiveis = _itensVisiveis(tipo);
+  const pendente = l => l.situacao === 'aberto' || l.situacao === 'atrasado';
+  const selecionaveis = visiveis.filter(pendente);
+
+  // Só fica selecionado o que está à vista
+  const marcados = selecionaveis.filter(l => aba.sel.has(l.id));
+  aba.sel = new Set(marcados.map(l => l.id));
+
+  const filtros = { todos: 'Todos', atrasado: 'Atrasados', aberto: 'A vencer', pago: info.feitos };
+  painel.querySelector('.fin-chips').innerHTML = Object.entries(filtros).map(([chave, rotulo]) => `
+    <button class="fin-chip" data-fin="filtro" data-type="${tipo}" data-filtro="${chave}" aria-pressed="${aba.filtro === chave}">${rotulo} (${
+      chave === 'todos' ? itens.length : itens.filter(l => l.situacao === chave).length})</button>`).join('');
+
+  const lote = painel.querySelector('.fin-lote');
+  lote.hidden = marcados.length === 0;
+  lote.innerHTML = marcados.length === 0 ? '' : `
+    <span>${_plural(marcados.length, 'selecionado', 'selecionados')}, ${_fmtBRL(_somar(marcados))}</span>
+    <button class="btn btn-cyan fin-btn-baixa" data-fin="baixa" data-type="${tipo}" data-ids="${marcados.map(l => l.id).join(',')}">Dar baixa</button>
+    <button class="fin-link" data-fin="limpar-selecao" data-type="${tipo}">Limpar seleção</button>`;
+
+  const todos = painel.querySelector('[data-fin-todos]');
+  todos.disabled = selecionaveis.length === 0;
+  todos.checked = selecionaveis.length > 0 && marcados.length === selecionaveis.length;
+
+  const tbody = painel.querySelector('tbody');
+  if (_state.erroCarga || visiveis.length === 0) {
+    const aviso = _state.erroCarga ? 'Não foi possível carregar os lançamentos. Atualize a página para tentar de novo.'
+      : itens.length ? 'Nenhum lançamento com esse filtro.'
+      : `Nenhum lançamento de ${info.nomePlural} em ${_state.selectedPeriod}.`;
+    tbody.innerHTML = `<tr><td colspan="8" class="fin-empty-state">${aviso}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = visiveis.map(l => {
+    const classeTipo = l.recorrencia === 'Recorrente' ? 'fin-type-recorrente' : (l.recorrencia === 'Parcelado' ? 'fin-type-parcelado' : 'fin-type-pontual');
+    return `
+      <tr class="fin-row-clickable" data-id="${l.id}" data-type="${tipo}">
+        <td class="fin-cel-check">${pendente(l) ? `<input type="checkbox" data-fin-sel="${l.id}" data-type="${tipo}" aria-label="Selecionar ${_esc(l.nome)}" ${aba.sel.has(l.id) ? 'checked' : ''} />` : ''}</td>
+        <td><span class="fin-name-main">${_esc(l.nome)}</span></td>
+        <td>${_esc(l.desc)}</td>
+        <td><span class="fin-type-badge ${classeTipo}">${_esc(l.recorrencia)}</span></td>
+        <td>${_formatISODate(l.venc)}</td>
+        <td>${_textoSituacao(l)}</td>
+        <td class="fin-value-cell fin-cel-valor">${_fmtBRL(l.valor)}</td>
+        <td class="fin-cel-acoes">
+          ${pendente(l) ? _botaoBaixa(tipo, [l.id]) : ''}
+          ${l.situacao === 'pago' ? `<button class="fin-link" data-fin="desfazer" data-type="${tipo}" data-ids="${l.id}">Desfazer</button>` : ''}
+          <button class="fin-btn-delete-row" data-fin="excluir" data-type="${tipo}" data-ids="${l.id}" title="Excluir" aria-label="Excluir ${_esc(l.nome)}">${_ICONE_LIXEIRA}</button>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
 function _renderAll() {
-  const receitasFiltradas = _filterByPeriod(_state.receitas, _state.selectedPeriod, 'data_vencimento');
-  const despesasFiltradas = _filterByPeriod(_state.despesas, _state.selectedPeriod, 'data_vencimento');
+  _renderGeral();
+  _renderLista('receita');
+  _renderLista('despesa');
+}
 
-  // Cálculo de totais
-  const totalReceitas = receitasFiltradas.reduce((acc, curr) => acc + parseFloat(curr.receita_valor || 0), 0);
-  const totalDespesas = despesasFiltradas.reduce((acc, curr) => acc + parseFloat(curr.despesa_valor || 0), 0);
-  const saldoTotal = totalReceitas - totalDespesas;
+// ── Valores digitados em reais ──────────────────────────────────────
+/** Entende 32.450 / 32.450,00 / 32450 / 32450,5 / 32450.50. Retorna NaN se não for um valor. */
+function _lerValorBR(texto) {
+  let s = String(texto ?? '').replace(/R\$|\s/g, '');
+  if (!/^-?[\d.,]*\d[\d.,]*$/.test(s)) return NaN;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  return Number(s);
+}
 
-  // Atualização dos KPI Cards
-  const kpiRec = document.getElementById('kpi-receitas');
-  const kpiDes = document.getElementById('kpi-despesas');
-  const kpiSaldo = document.getElementById('kpi-saldo');
+function _valorParaCampo(valor) {
+  if (valor === null || valor === undefined || valor === '') return '';
+  return Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
-  if (kpiRec) kpiRec.textContent = _fmtBRL(totalReceitas);
-  if (kpiDes) kpiDes.textContent = _fmtBRL(totalDespesas);
-  if (kpiSaldo) {
-    kpiSaldo.textContent = _fmtBRL(saldoTotal);
-    kpiSaldo.style.color = saldoTotal >= 0 ? 'var(--cyan)' : '#EF4444';
-  }
+/** Mostra embaixo do campo como o valor digitado será gravado */
+function _ligarCampoValor(input) {
+  if (!input) return;
+  const aviso = document.createElement('span');
+  aviso.className = 'fin-valor-lido';
+  aviso.setAttribute('aria-live', 'polite');
+  input.after(aviso);
+  const atualizar = () => {
+    const v = _lerValorBR(input.value);
+    aviso.textContent = input.value.trim() === '' ? '' : (isNaN(v) ? 'Valor inválido' : `Será gravado como ${_fmtBRL(v)}`);
+    aviso.classList.toggle('invalido', isNaN(v));
+  };
+  input.addEventListener('input', atualizar);
+  atualizar();
+}
 
-  // Atualização dos badges de contagem das abas
-  const badgeRecCount = document.getElementById('badge-rec-count');
-  const badgeDesCount = document.getElementById('badge-des-count');
-  if (badgeRecCount) badgeRecCount.textContent = receitasFiltradas.length;
-  if (badgeDesCount) badgeDesCount.textContent = despesasFiltradas.length;
+// ── Janelas de baixa e de saldo inicial ─────────────────────────────
+/**
+ * Janela com data e, se "valor" for informado, um campo de valor. aoConfirmar recebe
+ * { valor, data } e devolve uma mensagem de erro, ou nada quando deu certo (a janela fecha).
+ */
+function _abrirJanela({ titulo, texto, valor, rotuloValor, data, rotuloData, dataMax, botao, aoConfirmar }) {
+  document.getElementById('fin-janela')?.remove();
+  const temValor = valor !== undefined;
+  const overlay = document.createElement('div');
+  overlay.className = 'fin-dz-overlay';
+  overlay.id = 'fin-janela';
+  overlay.innerHTML = `
+    <form class="fin-dz-card" role="dialog" aria-modal="true" aria-labelledby="fin-janela-titulo" novalidate>
+      <div class="fin-modal-header"><h3 class="fin-modal-title" id="fin-janela-titulo">${_esc(titulo)}</h3></div>
+      <p class="fin-dz-text">${_esc(texto)}</p>
+      ${temValor ? `<div class="fin-form-group">
+        <label class="fin-form-label" for="fin-janela-valor">${rotuloValor}</label>
+        <input class="fin-form-input" id="fin-janela-valor" inputmode="decimal" autocomplete="off" value="${_valorParaCampo(valor)}" />
+      </div>` : ''}
+      <div class="fin-form-group">
+        <label class="fin-form-label" for="fin-janela-data">${rotuloData}</label>
+        <input class="fin-form-input" id="fin-janela-data" type="date" value="${data}" ${dataMax ? `max="${dataMax}"` : ''} />
+      </div>
+      <p class="fin-janela-erro" role="alert" hidden></p>
+      <div class="fin-dz-actions">
+        <button class="btn btn-ghost" type="button" data-cancelar>Cancelar</button>
+        <button class="btn btn-cyan" type="submit">${_esc(botao)}</button>
+      </div>
+    </form>`;
+  document.body.appendChild(overlay);
 
-  // Mapeamento de Clientes (cliente_id -> cliente_nome) para busca rápida em O(1)
-  const clientMap = {};
-  _state.clientes.forEach(c => {
-    clientMap[c.cliente_id] = c.cliente_nome;
+  const campoValor = overlay.querySelector('#fin-janela-valor');
+  const campoData = overlay.querySelector('#fin-janela-data');
+  const erro = overlay.querySelector('.fin-janela-erro');
+  const enviar = overlay.querySelector('[type=submit]');
+  _ligarCampoValor(campoValor);
+  (campoValor || campoData).focus();
+  campoValor?.select();
+
+  const fechar = () => {
+    document.removeEventListener('keydown', onKey, true);
+    overlay.remove();
+  };
+  const onKey = (e) => { if (e.key === 'Escape') fechar(); };
+  document.addEventListener('keydown', onKey, true);
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay || e.target.closest('[data-cancelar]')) fechar();
   });
 
-  // Renderiza tabela de receitas
-  const tbodyRec = document.getElementById('tbody-receitas');
-  if (tbodyRec) {
-    if (receitasFiltradas.length === 0) {
-      tbodyRec.innerHTML = `<tr><td colspan="8" class="fin-empty-state">Nenhuma receita encontrada em ${_state.selectedPeriod}.</td></tr>`;
-    } else {
-      tbodyRec.innerHTML = receitasFiltradas.map((r) => {
-        const statusVal = r.receita_status || 'Pendente';
-        const statusClean = statusVal.trim().toLowerCase();
-        const badgeStatusClass = statusClean === "pago" ? "fin-status-pago" : (statusClean === "atrasado" ? "fin-status-atrasado" : (statusClean === "cancelado" ? "fin-status-atrasado" : "fin-status-pendente"));
-        const badgeTypeClass = r.receita_tipo === "Recorrente" ? "fin-type-recorrente" : (r.receita_tipo === "Parcelado" ? "fin-type-parcelado" : "fin-type-pontual");
-        const clienteNome = r.cliente_id && clientMap[r.cliente_id]
-          ? clientMap[r.cliente_id]
-          : (r.receita_nome || 'Lançamento Avulso');
+  overlay.querySelector('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const mostrarErro = (msg) => { erro.textContent = msg; erro.hidden = false; enviar.disabled = false; };
+    const v = temValor ? _lerValorBR(campoValor.value) : undefined;
+    if (temValor && isNaN(v)) return mostrarErro('Digite um valor, por exemplo 1.500,00.');
+    if (!campoData.value) return mostrarErro('Escolha uma data.');
+    if (dataMax && campoData.value > dataMax) return mostrarErro('A data não pode ser depois de hoje.');
+    enviar.disabled = true;
+    const falha = await aoConfirmar({ valor: v, data: campoData.value });
+    if (falha) return mostrarErro(falha);
+    fechar();
+  });
+}
 
-        return `
-          <tr class="fin-row-clickable" data-id="${r.receita_id}" data-type="receita" style="cursor:pointer;">
-            <td>
-              <div class="fin-name-cell">
-                <span class="fin-name-main">${_esc(clienteNome)}</span>
-              </div>
-            </td>
-            <td>${_esc(r.receita_descricao)}</td>
-            <td><span class="fin-type-badge ${badgeTypeClass}">${r.receita_tipo}</span></td>
-            <td class="fin-value-cell">${_fmtBRL(r.receita_valor)}</td>
-            <td class="fin-date-cell">${_formatISODate(r.data_vencimento)}</td>
-            <td class="fin-date-cell">${_formatISODate(r.data_recebimento)}</td>
-            <td>
-              <div class="fin-status-select-wrap" onclick="event.stopPropagation();">
-                <select class="fin-status-inline-select fin-status-${statusClean}" data-id="${r.receita_id}" data-type="receita" title="Alterar status de pagamento">
-                  <option value="Pendente" ${statusClean === 'pendente' ? 'selected' : ''}>Pendente</option>
-                  <option value="Pago" ${statusClean === 'pago' ? 'selected' : ''}>Pago</option>
-                  <option value="Atrasado" ${statusClean === 'atrasado' ? 'selected' : ''}>Atrasado</option>
-                  <option value="Cancelado" ${statusClean === 'cancelado' ? 'selected' : ''}>Cancelado</option>
-                </select>
-              </div>
-            </td>
-            <td style="text-align: right; width: 40px; padding-right: 20px;">
-              <button class="fin-btn-delete-row" data-id="${r.receita_id}" data-type="receita" title="Excluir" style="background: transparent; border: none; color: #EF4444; cursor: pointer; padding: 4px; display: inline-flex; align-items: center; justify-content: center; opacity: 0.5; transition: opacity 0.2s;">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-              </button>
-            </td>
-          </tr>
-        `;
-      }).join('');
+/** Atualiza os lançamentos já carregados, sem buscar tudo de novo no banco */
+function _aplicarLocal(tipo, ids, payload) {
+  const { lista, campos } = _TIPOS[tipo];
+  lista().forEach(o => { if (ids.includes(Number(o[campos.id]))) Object.assign(o, payload); });
+  _renderAll();
+}
+
+function _abrirBaixa(tipo, ids) {
+  const info = _TIPOS[tipo];
+  const itens = _lancamentos(tipo).filter(l => ids.includes(l.id));
+  if (!itens.length) return;
+  const um = itens.length === 1;
+  const hoje = _hojeIso();
+
+  _abrirJanela({
+    titulo: um ? `Dar baixa: ${itens[0].nome}` : `Dar baixa em ${itens.length} lançamentos`,
+    texto: um
+      ? `${itens[0].desc}, vencimento em ${_formatISODate(itens[0].venc)}. Se mudar o valor, o lançamento passa a ter o valor novo.`
+      : `Total de ${_fmtBRL(_somar(itens))}. Todos ficam com a mesma data.`,
+    valor: um ? itens[0].valor : undefined, rotuloValor: info.valorFeito,
+    data: hoje, dataMax: hoje, rotuloData: info.dataFeito, botao: 'Dar baixa',
+    aoConfirmar: async ({ valor, data }) => {
+      if (um && valor < 0) return 'O valor não pode ser negativo.';
+      const payload = { [info.campos.status]: 'Pago', [info.campos.baixa]: `${data}T12:00:00.000Z` };
+      if (um) payload[info.campos.valor] = valor;
+      const idsBaixa = itens.map(l => l.id);
+      const { error } = await info.api.updateMany(idsBaixa, payload);
+      if (error) {
+        console.error('[Financeiro] Erro ao dar baixa:', error);
+        return 'Não foi possível gravar a baixa. Tente de novo.';
+      }
+      _aplicarLocal(tipo, idsBaixa, payload);
+      _showToast(um ? `Baixa registrada: ${_esc(itens[0].nome)}` : `Baixa registrada em ${itens.length} lançamentos`);
+    },
+  });
+}
+
+async function _desfazerBaixa(tipo, ids) {
+  const { api, campos } = _TIPOS[tipo];
+  const payload = { [campos.status]: 'Pendente', [campos.baixa]: null };
+  const { error } = await api.updateMany(ids, payload);
+  if (error) {
+    console.error('[Financeiro] Erro ao desfazer baixa:', error);
+    _showToast('Não foi possível desfazer a baixa.');
+    return;
+  }
+  _aplicarLocal(tipo, ids, payload);
+  _showToast('Baixa desfeita');
+}
+
+function _abrirSaldoInicial() {
+  _abrirJanela({
+    titulo: 'Saldo inicial do caixa',
+    texto: 'Informe quanto havia na conta no começo do dia escolhido. Caixa e atrasos passam a contar a partir dessa data, e o que venceu antes fica de fora.',
+    valor: _state.caixa?.saldo_inicial ?? '', rotuloValor: 'Saldo na conta',
+    data: _state.caixa?.data_inicio ?? `${_hojeIso().slice(0, 7)}-01`, rotuloData: 'Contar a partir de', botao: 'Salvar',
+    aoConfirmar: async ({ valor, data }) => {
+      const { data: salvo, error } = await FinanceiroCaixaInicial.set(data, valor);
+      if (error) {
+        console.error('[Financeiro] Erro ao salvar saldo inicial:', error);
+        return 'Não foi possível salvar o saldo inicial. Tente de novo.';
+      }
+      _state.caixa = salvo;
+      _renderAll();
+      _showToast('Saldo inicial salvo');
+    },
+  });
+}
+
+async function _excluirLancamento(tipo, id, btn) {
+  btn.disabled = true;
+  let resultado;
+  if (tipo === 'receita') {
+    const receita = _state.receitas.find(r => Number(r.receita_id) === id);
+    resultado = receita ? await _fluxoExcluirReceita(receita) : await FinanceiroReceitas.delete(id);
+  } else {
+    resultado = confirm('Deseja realmente excluir esta despesa?') ? await FinanceiroDespesas.delete(id) : { cancelado: true };
+  }
+  if (resultado.cancelado) { btn.disabled = false; return; }
+  if (resultado.error) {
+    console.error(resultado.error);
+    _showToast(`Erro ao excluir ${tipo}.`);
+    btn.disabled = false;
+    return;
+  }
+  _showToast(tipo === 'receita' ? 'Receita excluída!' : 'Despesa excluída!');
+  _loadData();
+}
+
+/** Eventos da área de conteúdo num só lugar, porque as listas são redesenhadas a cada mudança */
+function _ligarConteudo(area) {
+  area.addEventListener('click', (e) => {
+    const alvo = e.target.closest('[data-fin]');
+    if (alvo) {
+      const { fin, type } = alvo.dataset;
+      const ids = (alvo.dataset.ids || '').split(',').filter(Boolean).map(Number);
+      if (fin === 'caixa') _abrirSaldoInicial();
+      if (fin === 'baixa') _abrirBaixa(type, ids);
+      if (fin === 'desfazer') _desfazerBaixa(type, ids);
+      if (fin === 'excluir') _excluirLancamento(type, ids[0], alvo);
+      if (fin === 'filtro') { _state.abas[type].filtro = alvo.dataset.filtro; _renderLista(type); }
+      if (fin === 'limpar-selecao') { _state.abas[type].sel.clear(); _renderLista(type); }
+      return;
     }
-  }
-
-  // Renderiza tabela de despesas
-  const tbodyDes = document.getElementById('tbody-despesas');
-  if (tbodyDes) {
-    if (despesasFiltradas.length === 0) {
-      tbodyDes.innerHTML = `<tr><td colspan="8" class="fin-empty-state">Nenhuma despesa encontrada em ${_state.selectedPeriod}.</td></tr>`;
+    // Clique na linha abre a edição
+    const linha = e.target.closest('.fin-row-clickable');
+    if (!linha || e.target.closest('.fin-cel-check')) return;
+    const id = Number(linha.dataset.id);
+    if (linha.dataset.type === 'receita') {
+      const r = _state.receitas.find(x => Number(x.receita_id) === id);
+      if (r) _abrirModalEdicaoReceita(r);
     } else {
-      tbodyDes.innerHTML = despesasFiltradas.map((d) => {
-        const statusVal = d.despesa_status || 'Pendente';
-        const statusClean = statusVal.trim().toLowerCase();
-        const badgeStatusClass = statusClean === "pago" ? "fin-status-pago" : (statusClean === "atrasado" ? "fin-status-atrasado" : "fin-status-pendente");
-        const badgeTypeClass = d.despesa_tipo === "Recorrente" ? "fin-type-recorrente" : (d.despesa_tipo === "Parcelado" ? "fin-type-parcelado" : "fin-type-pontual");
-
-        return `
-          <tr class="fin-row-clickable" data-id="${d.despesa_id}" data-type="despesa" style="cursor:pointer;">
-            <td>
-              <div class="fin-name-cell">
-                <span class="fin-name-main">${_esc(d.despesa_nome)}</span>
-              </div>
-            </td>
-            <td>${_esc(d.despesa_categoria)}</td>
-            <td><span class="fin-type-badge ${badgeTypeClass}">${d.despesa_tipo}</span></td>
-            <td class="fin-value-cell" style="color:#EF4444;">${_fmtBRL(d.despesa_valor)}</td>
-            <td class="fin-date-cell">${_formatISODate(d.data_vencimento)}</td>
-            <td class="fin-date-cell">${_formatISODate(d.data_pagamento)}</td>
-            <td>
-              <div class="fin-status-select-wrap" onclick="event.stopPropagation();">
-                <select class="fin-status-inline-select fin-status-${statusClean}" data-id="${d.despesa_id}" data-type="despesa" title="Alterar status de pagamento">
-                  <option value="Pendente" ${statusClean === 'pendente' ? 'selected' : ''}>Pendente</option>
-                  <option value="Pago" ${statusClean === 'pago' ? 'selected' : ''}>Pago</option>
-                  <option value="Atrasado" ${statusClean === 'atrasado' ? 'selected' : ''}>Atrasado</option>
-                </select>
-              </div>
-            </td>
-            <td style="text-align: right; width: 40px; padding-right: 20px;">
-              <button class="fin-btn-delete-row" data-id="${d.despesa_id}" data-type="despesa" title="Excluir" style="background: transparent; border: none; color: #EF4444; cursor: pointer; padding: 4px; display: inline-flex; align-items: center; justify-content: center; opacity: 0.5; transition: opacity 0.2s;">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-              </button>
-            </td>
-          </tr>
-        `;
-      }).join('');
+      const d = _state.despesas.find(x => Number(x.despesa_id) === id);
+      if (d) _abrirModalEdicaoDespesa(d);
     }
-  }
-
-  // Registra eventos de clique para edição
-  document.querySelectorAll('.fin-row-clickable').forEach(row => {
-    row.addEventListener('click', (e) => {
-      // Impede abrir o modal caso clique na lixeira ou no seletor inline de status
-      if (e.target.closest('.fin-btn-delete-row') || e.target.closest('.fin-status-select-wrap')) return;
-
-      const id = parseInt(row.dataset.id, 10);
-      const type = row.dataset.type;
-      if (type === 'receita') {
-        const r = _state.receitas.find(x => x.receita_id === id);
-        if (r) _abrirModalEdicaoReceita(r);
-      } else {
-        const d = _state.despesas.find(x => x.despesa_id === id);
-        if (d) _abrirModalEdicaoDespesa(d);
-      }
-    });
   });
 
-  // Registra eventos de alteração inline de status (1 clique sem abrir modal)
-  document.querySelectorAll('.fin-status-inline-select').forEach(select => {
-    select.addEventListener('change', async (e) => {
-      e.stopPropagation();
-      const id = parseInt(select.dataset.id, 10);
-      const type = select.dataset.type;
-      const novoStatus = select.value;
-      const statusClean = novoStatus.toLowerCase();
-
-      select.className = `fin-status-inline-select fin-status-${statusClean}`;
-
-      if (type === 'receita') {
-        const item = _state.receitas.find(x => x.receita_id === id);
-        const clienteNome = item ? (clientMap[item.cliente_id] || item.receita_nome || 'Cliente') : 'Cliente';
-        const dataRecebimento = novoStatus === 'Pago' ? new Date().toISOString() : null;
-
-        if (item) {
-          item.receita_status = novoStatus;
-          item.data_recebimento = dataRecebimento;
-        }
-        _renderAll();
-
-        const { error } = await FinanceiroReceitas.update(id, {
-          receita_status: novoStatus,
-          data_recebimento: dataRecebimento
-        });
-
-        if (error) {
-          console.error('[Financeiro] Erro ao atualizar status da receita:', error);
-          _showToast('Erro ao atualizar status.');
-          _loadData();
-        } else {
-          _showToast(`Status de ${clienteNome}: ${novoStatus}!`);
-        }
-      } else {
-        const item = _state.despesas.find(x => x.despesa_id === id);
-        const dataPagamento = novoStatus === 'Pago' ? new Date().toISOString() : null;
-
-        if (item) {
-          item.despesa_status = novoStatus;
-          item.data_pagamento = dataPagamento;
-        }
-        _renderAll();
-
-        const { error } = await FinanceiroDespesas.update(id, {
-          despesa_status: novoStatus,
-          data_pagamento: dataPagamento
-        });
-
-        if (error) {
-          console.error('[Financeiro] Erro ao atualizar status da despesa:', error);
-          _showToast('Erro ao atualizar status.');
-          _loadData();
-        } else {
-          _showToast(`Despesa atualizada: ${novoStatus}!`);
-        }
-      }
-    });
+  area.addEventListener('change', (e) => {
+    const { finSel, finTodos, type } = e.target.dataset;
+    if (finSel !== undefined) {
+      const { sel } = _state.abas[type];
+      if (e.target.checked) sel.add(Number(finSel)); else sel.delete(Number(finSel));
+      _renderLista(type);
+    } else if (finTodos !== undefined) {
+      _state.abas[type].sel = new Set(e.target.checked ? _itensVisiveis(type).map(l => l.id) : []);
+      _renderLista(type);
+    }
   });
 
-  // Registra eventos de exclusão direta na tabela
-  document.querySelectorAll('.fin-btn-delete-row').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const id = parseInt(btn.dataset.id, 10);
-      const type = btn.dataset.type;
-
-      if (type === 'receita') {
-        btn.disabled = true;
-        const receita = _state.receitas.find(x => x.receita_id === id);
-        const { error, cancelado } = receita ? await _fluxoExcluirReceita(receita) : await FinanceiroReceitas.delete(id);
-        if (cancelado) {
-          btn.disabled = false;
-          return;
-        }
-        if (error) {
-          console.error(error);
-          _showToast('Erro ao excluir receita.');
-          btn.disabled = false;
-        } else {
-          _showToast('Receita excluída!');
-          _loadData();
-        }
-      } else {
-        if (!confirm('Deseja realmente excluir esta despesa?')) return;
-        btn.disabled = true;
-        const { error } = await FinanceiroDespesas.delete(id);
-        if (error) {
-          console.error(error);
-          _showToast('Erro ao excluir despesa.');
-          btn.disabled = false;
-        } else {
-          _showToast('Despesa excluída!');
-          _loadData();
-        }
-      }
-    });
+  area.addEventListener('input', (e) => {
+    if (!e.target.matches('.fin-busca')) return;
+    const { type } = e.target.dataset;
+    _state.abas[type].busca = e.target.value;
+    _renderLista(type);
   });
+}
+
+function _painelLista(tipo, colNome, colDesc, placeholder) {
+  return `
+    <div class="fin-tab-panel" id="panel-${tipo}" role="tabpanel">
+      <div class="fin-filtros">
+        <input class="fin-form-input fin-busca" type="search" placeholder="${placeholder}" aria-label="${placeholder}" data-type="${tipo}" />
+        <div class="fin-chips"></div>
+      </div>
+      <div class="fin-lote" hidden></div>
+      <div class="fin-table-wrapper">
+        <table class="fin-table">
+          <thead><tr>
+            <th class="fin-cel-check"><input type="checkbox" data-fin-todos data-type="${tipo}" aria-label="Selecionar todos da lista" disabled /></th>
+            <th>${colNome}</th><th>${colDesc}</th><th>Tipo</th><th>Vencimento</th><th>Situação</th><th class="fin-cel-valor">Valor</th><th></th>
+          </tr></thead>
+          <tbody><tr><td colspan="8" class="fin-empty-state"><span class="smc-loading">Carregando...</span></td></tr></tbody>
+        </table>
+      </div>
+    </div>`;
 }
 
 // Componente Exportado
@@ -1512,104 +1820,19 @@ export default {
         </div>
       </div>
 
-      <!-- Cards de Resumo (Widgets) -->
-      <div class="fin-stats-row">
-        <!-- Receitas -->
-        <div class="fin-stat-card">
-          <div class="fin-stat-icon-wrap fin-icon-receita">
-            <svg viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/><polyline points="18 15 12 9 6 15"/></svg>
-          </div>
-          <div class="fin-stat-info">
-            <span class="fin-stat-label">Total de Receitas</span>
-            <span class="fin-stat-value smc-loading" id="kpi-receitas">Carregando...</span>
-          </div>
-        </div>
-
-        <!-- Despesas -->
-        <div class="fin-stat-card">
-          <div class="fin-stat-icon-wrap fin-icon-despesa">
-            <svg viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/><polyline points="6 9 12 15 18 9"/></svg>
-          </div>
-          <div class="fin-stat-info">
-            <span class="fin-stat-label">Total de Despesas</span>
-            <span class="fin-stat-value smc-loading" id="kpi-despesas">Carregando...</span>
-          </div>
-        </div>
-
-        <!-- Saldo -->
-        <div class="fin-stat-card">
-          <div class="fin-stat-icon-wrap fin-icon-saldo">
-            <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
-          </div>
-          <div class="fin-stat-info">
-            <span class="fin-stat-label">Saldo do Mês</span>
-            <span class="fin-stat-value smc-loading" id="kpi-saldo">Carregando...</span>
-          </div>
-        </div>
+      <!-- Abas -->
+      <div class="fin-abas" role="tablist">
+        <button class="fin-aba active" role="tab" aria-selected="true" data-tab="geral">Visão geral</button>
+        <button class="fin-aba" role="tab" aria-selected="false" data-tab="receita">Receber</button>
+        <button class="fin-aba" role="tab" aria-selected="false" data-tab="despesa">Pagar</button>
       </div>
 
-      <!-- Area de Dados (Tabs e Tabelas) -->
-      <div class="fin-tabs-container">
-        <div class="fin-tabs-header">
-          <div class="fin-tabs-triggers">
-            <button class="fin-tab-btn active" data-tab="receitas">
-              <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>
-              Receitas
-              <span class="fin-tab-count" id="badge-rec-count">...</span>
-            </button>
-            <button class="fin-tab-btn" data-tab="despesas">
-              <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-              Despesas
-              <span class="fin-tab-count" id="badge-des-count">...</span>
-            </button>
-          </div>
+      <div id="fin-conteudo">
+        <div class="fin-tab-panel active" id="panel-geral" role="tabpanel">
+          <div class="fin-empty-state"><span class="smc-loading">Carregando...</span></div>
         </div>
-
-        <!-- Painel 1: Receitas -->
-        <div class="fin-tab-panel active" id="panel-receitas">
-          <div class="fin-table-wrapper">
-            <table class="fin-table">
-              <thead>
-                <tr>
-                  <th>Cliente</th>
-                  <th>Descrição</th>
-                  <th>Tipo</th>
-                  <th>Valor</th>
-                  <th>Vencimento</th>
-                  <th>Recebimento</th>
-                  <th>Status</th>
-                  <th style="width: 50px;"></th>
-                </tr>
-              </thead>
-              <tbody id="tbody-receitas">
-                <tr><td colspan="8" class="fin-empty-state"><span class="smc-loading">Buscando receitas no Supabase...</span></td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Painel 2: Despesas -->
-        <div class="fin-tab-panel" id="panel-despesas">
-          <div class="fin-table-wrapper">
-            <table class="fin-table">
-              <thead>
-                <tr>
-                  <th>Fornecedor / Despesa</th>
-                  <th>Categoria</th>
-                  <th>Tipo</th>
-                  <th>Valor</th>
-                  <th>Vencimento</th>
-                  <th>Pagamento</th>
-                  <th>Status</th>
-                  <th style="width: 50px;"></th>
-                </tr>
-              </thead>
-              <tbody id="tbody-despesas">
-                <tr><td colspan="8" class="fin-empty-state"><span class="smc-loading">Buscando despesas no Supabase...</span></td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        ${_painelLista('receita', 'Cliente', 'Descrição', 'Buscar cliente')}
+        ${_painelLista('despesa', 'Despesa', 'Categoria', 'Buscar despesa')}
       </div>
     `;
   },
@@ -1617,6 +1840,9 @@ export default {
   onMount() {
     if (!UserStore.isAdmin()) return;
     staggerAnimation(document.querySelector('.page-outlet'));
+
+    _state.abas = _abasLimpas();
+    _ligarConteudo(document.getElementById('fin-conteudo'));
 
     // Carrega dados assincronamente da base
     _loadData();
@@ -1661,24 +1887,15 @@ export default {
     }
 
     // Alternância de Abas (Tabs)
-    const tabButtons = document.querySelectorAll('.fin-tab-btn');
-    const panels = document.querySelectorAll('.fin-tab-panel');
-
-    tabButtons.forEach(btn => {
+    document.querySelectorAll('.fin-aba').forEach(btn => {
       btn.addEventListener('click', () => {
-        const tab = btn.dataset.tab;
-
-        tabButtons.forEach(t => t.classList.remove('active'));
-        btn.classList.add('active');
-
-        panels.forEach(p => {
-          if (p.id === `panel-${tab}`) {
-            p.classList.add('active');
-          } else {
-            p.classList.remove('active');
-          }
+        document.querySelectorAll('.fin-aba').forEach(b => {
+          b.classList.toggle('active', b === btn);
+          b.setAttribute('aria-selected', String(b === btn));
         });
-
+        document.querySelectorAll('#fin-conteudo > .fin-tab-panel').forEach(p => {
+          p.classList.toggle('active', p.id === `panel-${btn.dataset.tab}`);
+        });
       });
     });
 
@@ -1705,5 +1922,6 @@ export default {
   onDestroy() {
     const modal = document.getElementById('fin-modal-overlay');
     if (modal) modal.remove();
+    document.getElementById('fin-janela')?.remove();
   }
 };
