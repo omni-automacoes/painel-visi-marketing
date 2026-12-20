@@ -300,7 +300,7 @@
 .fin-link:hover { text-decoration: underline; }
 
 /* ---- DEMONSTRATIVO MENSAL ---- */
-.fin-demo { margin-bottom: 18px; }
+.fin-demo { margin-bottom: 24px; }
 
 .fin-demo-rolagem {
   overflow-x: auto;

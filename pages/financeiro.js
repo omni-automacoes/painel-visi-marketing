@@ -1536,8 +1536,6 @@ function _renderGeral() {
       </div>
     </div>
 
-    ${_htmlDemonstrativo(receitas, despesas, hoje)}
-
     <div class="fin-resumos">
       <section class="fin-resumo">
         <div class="fin-resumo-cab"><h2>Quem está devendo</h2><span>${_plural(devedores.length, 'cliente', 'clientes')}</span></div>
@@ -1555,7 +1553,9 @@ function _renderGeral() {
           ${linhasVencidas}${linhasProximos || (linhasVencidas ? '' : '<div class="fin-empty-state">Nada vence nos próximos 7 dias.</div>')}
         </div>
       </section>
-    </div>`;
+    </div>
+
+    ${_htmlDemonstrativo(receitas, despesas, hoje)}`;
 }
 
 const _ICONE_LIXEIRA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
