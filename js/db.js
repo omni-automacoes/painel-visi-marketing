@@ -2506,6 +2506,20 @@ export const FinanceiroDespesas = {
   }
 };
 
+/** Correções manuais do demonstrativo mensal. Ver sql/financeiro_demonstrativo_ajustes.sql */
+export const FinanceiroDemonstrativoAjustes = {
+  async getAll() {
+    return supabase.from('financeiro_demonstrativo_ajustes').select('mes, entradas, saidas, inadimplencia');
+  },
+  async set(mes, { entradas, saidas, inadimplencia }) {
+    return supabase
+      .from('financeiro_demonstrativo_ajustes')
+      .upsert({ mes, entradas, saidas, inadimplencia, atualizado_em: new Date().toISOString() }, { onConflict: 'mes' })
+      .select('mes, entradas, saidas, inadimplencia')
+      .single();
+  },
+};
+
 /** Saldo inicial do caixa: uma linha só (id 1). Ver sql/financeiro_caixa_inicial.sql */
 export const FinanceiroCaixaInicial = {
   async get() {

@@ -3,7 +3,7 @@
  */
 
 import { today, staggerAnimation } from '../js/utils.js';
-import { FinanceiroReceitas, FinanceiroDespesas, FinanceiroMensalidadesIgnoradas, FinanceiroCaixaInicial, Clientes } from '../js/db.js';
+import { FinanceiroReceitas, FinanceiroDespesas, FinanceiroMensalidadesIgnoradas, FinanceiroCaixaInicial, FinanceiroDemonstrativoAjustes, Clientes } from '../js/db.js';
 import UserStore from '../js/userStore.js';
 
 // ── Helper de Período Atual e Gerador Dinâmico ──────────────────────
@@ -41,6 +41,8 @@ let _state = {
   ignoradas: new Set(),   // 'clienteId|YYYY-MM' — mensalidades excluídas que não devem ser recriadas
   selectedPeriod: _getCurrentPeriod(),
   caixa: null,            // { data_inicio, saldo_inicial }, ou null enquanto não for definido
+  ajustes: [],            // correções manuais do demonstrativo: [{ mes, entradas, saidas, inadimplencia }]
+  demonstrativo: 'previsto', // visão do demonstrativo mensal: 'previsto' ou 'realizado'
   erroCarga: false,
   abas: _abasLimpas(),    // filtro, busca e seleção das abas Receber e Pagar
 };
@@ -1177,6 +1179,7 @@ async function _loadData() {
   const { data: clis, error: errCli } = await Clientes.getAll();
   const { data: ignoradas, error: errIgn } = await FinanceiroMensalidadesIgnoradas.getAll();
   const { data: caixa, error: errCaixa } = await FinanceiroCaixaInicial.get();
+  const { data: ajustes, error: errAjustes } = await FinanceiroDemonstrativoAjustes.getAll();
 
   if (errRec || errDes || errCli) {
     console.error("Erro no Supabase:", { errRec, errDes, errCli });
@@ -1184,6 +1187,8 @@ async function _loadData() {
   }
   if (errCaixa) console.error('[Financeiro] Erro ao carregar saldo inicial:', errCaixa);
   _state.caixa = caixa || null;
+  if (errAjustes) console.error('[Financeiro] Erro ao carregar ajustes do demonstrativo:', errAjustes);
+  _state.ajustes = ajustes || [];
   _state.erroCarga = !!(errRec || errDes);
   if (errIgn) console.error('[Financeiro] Erro ao carregar mensalidades excluídas:', errIgn);
   _state.ignoradas = new Set((ignoradas || []).map(i => `${i.cliente_id}|${i.periodo}`));
@@ -1338,6 +1343,112 @@ function _htmlCaixa(receitas, despesas, mes, hoje) {
     <div class="fin-kpi-detalhe">${detalhe}</div>`;
 }
 
+/**
+ * Números de cada mês, pela data de vencimento, do primeiro com receita até o mês atual
+ * (no máximo os 12 últimos). Meses futuros ficam de fora: as mensalidades deles ainda
+ * não foram geradas, então só teriam despesas. O que foi corrigido à mão vale no lugar do
+ * cálculo, nas duas visões; "auto" guarda os números calculados.
+ */
+function _dadosDemonstrativo(receitas, despesas, hoje, visao) {
+  const conta = l => l.situacao !== 'cancelado' && (visao === 'previsto' || l.situacao === 'pago');
+  const doMes = mes => l => l.venc.startsWith(mes);
+  const mesAtual = hoje.slice(0, 7);
+  const primeiro = receitas.filter(l => l.venc && l.situacao !== 'cancelado').map(l => l.venc.slice(0, 7)).sort()[0];
+  if (!primeiro || primeiro > mesAtual) return [];
+
+  const meses = [];
+  for (let mes = primeiro; mes <= mesAtual;) {
+    meses.push(mes);
+    const [ano, m] = mes.split('-').map(Number);
+    mes = m === 12 ? `${ano + 1}-01` : `${ano}-${String(m + 1).padStart(2, '0')}`;
+  }
+
+  return meses.map(mes => {
+    const recMes = receitas.filter(doMes(mes));
+    const vencidas = recMes.filter(l => l.situacao !== 'cancelado' && l.venc < hoje && _contaNoControle(l));
+    const auto = {
+      entradas: _somar(recMes.filter(conta)),
+      saidas: _somar(despesas.filter(doMes(mes)).filter(conta)),
+      vencido: _somar(vencidas),
+      atrasado: _somar(vencidas.filter(l => l.situacao === 'atrasado')),
+    };
+    const ajuste = _state.ajustes.find(a => a.mes === mes) || {};
+    const d = { mes, ...auto, auto, ajuste };
+    if (ajuste.entradas != null) d.entradas = Number(ajuste.entradas);
+    if (ajuste.saidas != null) d.saidas = Number(ajuste.saidas);
+    if (ajuste.inadimplencia != null) {
+      // Sem nada vencido no mês, o percentual corrigido incide sobre as entradas
+      d.vencido = auto.vencido || d.entradas;
+      d.atrasado = d.vencido * Number(ajuste.inadimplencia) / 100;
+    }
+    return d;
+  }).map((d, i, todos) => ({ ...d, anterior: i ? todos[i - 1].entradas : 0 })).slice(-12);
+}
+
+function _nomeMes(mes) {
+  return new Date(`${mes}-15T12:00:00Z`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+function _htmlDemonstrativo(receitas, despesas, hoje) {
+  const visao = _state.demonstrativo;
+  const dados = _dadosDemonstrativo(receitas, despesas, hoje, visao);
+  if (!dados.length) return '';
+
+  const pct = (parte, total, sinal = false) => {
+    if (!(total > 0)) return '<span class="fin-sit-neutra">-</span>';
+    const v = Math.round(parte / total * 1000) / 10;
+    return `${sinal && v > 0 ? '+' : ''}${v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+  };
+  const cor = v => v < 0 ? 'fin-sit-atrasado' : v > 0 ? 'fin-sit-pago' : '';
+  const linha = (nome, d, finais) => {
+    const resultado = d.entradas - d.saidas;
+    return `
+      <tr>
+        <th scope="row">${nome}</th>
+        <td>${_fmtBRL(d.entradas)}</td>
+        <td>${_fmtBRL(d.saidas)}</td>
+        <td class="${cor(resultado)}">${_fmtBRL(resultado)}</td>
+        <td class="${d.entradas > 0 ? cor(resultado) : ''}">${pct(resultado, d.entradas)}</td>
+        <td class="${d.atrasado > 0 ? 'fin-sit-atrasado' : ''}">${d.ajuste?.inadimplencia != null ? pct(Number(d.ajuste.inadimplencia), 100) : pct(d.atrasado, d.vencido)}</td>
+        ${finais}
+      </tr>`;
+  };
+  const linhas = dados.map(d => {
+    const notas = [
+      d.mes === hoje.slice(0, 7) && 'em andamento',
+      ['entradas', 'saidas', 'inadimplencia'].some(k => d.ajuste[k] != null) && 'corrigido à mão',
+    ].filter(Boolean).join(', ');
+    const variacao = d.entradas - d.anterior;
+    return linha(_nomeMes(d.mes) + (notas ? `<span>${notas}</span>` : ''), d, `
+        <td class="${d.anterior > 0 ? cor(variacao) : ''}">${pct(variacao, d.anterior, true)}</td>
+        <td><button class="fin-link" data-fin="ajustar-mes" data-mes="${d.mes}" aria-label="Editar ${_nomeMes(d.mes)}">Editar</button></td>`);
+  }).join('');
+  const total = dados.reduce((t, d) => {
+    for (const k of ['entradas', 'saidas', 'vencido', 'atrasado']) t[k] += d[k];
+    return t;
+  }, { entradas: 0, saidas: 0, vencido: 0, atrasado: 0 });
+
+  const botao = (chave, rotulo) => `<button class="fin-chip" data-fin="demonstrativo" data-visao="${chave}" aria-pressed="${visao === chave}">${rotulo}</button>`;
+  return `
+    <section class="fin-resumo fin-demo">
+      <div class="fin-resumo-cab">
+        <h2>Demonstrativo mensal</h2>
+        <div class="fin-chips">${botao('previsto', 'Previsto')}${botao('realizado', 'Realizado')}</div>
+      </div>
+      <p class="fin-kpi-detalhe">${visao === 'previsto'
+        ? 'Tudo que foi lançado em cada mês, pago ou não.'
+        : 'Só o que já recebeu baixa, no mês do vencimento.'}</p>
+      <div class="fin-demo-rolagem">
+        <table>
+          <thead><tr><th scope="col">Mês</th><th scope="col">Entradas</th><th scope="col">Saídas</th><th scope="col">Resultado</th>
+            <th scope="col">Margem líquida</th><th scope="col">Inadimplência</th><th scope="col">Crescimento</th><td></td></tr></thead>
+          <tbody>${linhas}</tbody>
+          <tfoot>${linha('Total', total, '<td></td><td></td>')}</tfoot>
+        </table>
+      </div>
+    </section>`;
+}
+
 function _renderGeral() {
   const el = document.getElementById('panel-geral');
   if (!el) return;
@@ -1424,6 +1535,8 @@ function _renderGeral() {
           anteriores > 0 ? `<br>${_fmtBRL(anteriores)} de meses anteriores` : ''}</div>
       </div>
     </div>
+
+    ${_htmlDemonstrativo(receitas, despesas, hoje)}
 
     <div class="fin-resumos">
       <section class="fin-resumo">
@@ -1544,12 +1657,11 @@ function _ligarCampoValor(input) {
 
 // ── Janelas de baixa e de saldo inicial ─────────────────────────────
 /**
- * Janela com data e, se "valor" for informado, um campo de valor. aoConfirmar recebe
- * { valor, data } e devolve uma mensagem de erro, ou nada quando deu certo (a janela fecha).
+ * Janela com os campos informados. aoEnviar(overlay) devolve uma mensagem de erro,
+ * ou nada quando deu certo (a janela fecha).
  */
-function _abrirJanela({ titulo, texto, valor, rotuloValor, data, rotuloData, dataMax, botao, aoConfirmar }) {
+function _montarJanela({ titulo, texto, campos, botao, aoEnviar }) {
   document.getElementById('fin-janela')?.remove();
-  const temValor = valor !== undefined;
   const overlay = document.createElement('div');
   overlay.className = 'fin-dz-overlay';
   overlay.id = 'fin-janela';
@@ -1557,14 +1669,7 @@ function _abrirJanela({ titulo, texto, valor, rotuloValor, data, rotuloData, dat
     <form class="fin-dz-card" role="dialog" aria-modal="true" aria-labelledby="fin-janela-titulo" novalidate>
       <div class="fin-modal-header"><h3 class="fin-modal-title" id="fin-janela-titulo">${_esc(titulo)}</h3></div>
       <p class="fin-dz-text">${_esc(texto)}</p>
-      ${temValor ? `<div class="fin-form-group">
-        <label class="fin-form-label" for="fin-janela-valor">${rotuloValor}</label>
-        <input class="fin-form-input" id="fin-janela-valor" inputmode="decimal" autocomplete="off" value="${_valorParaCampo(valor)}" />
-      </div>` : ''}
-      <div class="fin-form-group">
-        <label class="fin-form-label" for="fin-janela-data">${rotuloData}</label>
-        <input class="fin-form-input" id="fin-janela-data" type="date" value="${data}" ${dataMax ? `max="${dataMax}"` : ''} />
-      </div>
+      ${campos}
       <p class="fin-janela-erro" role="alert" hidden></p>
       <div class="fin-dz-actions">
         <button class="btn btn-ghost" type="button" data-cancelar>Cancelar</button>
@@ -1573,14 +1678,8 @@ function _abrirJanela({ titulo, texto, valor, rotuloValor, data, rotuloData, dat
     </form>`;
   document.body.appendChild(overlay);
 
-  const campoValor = overlay.querySelector('#fin-janela-valor');
-  const campoData = overlay.querySelector('#fin-janela-data');
   const erro = overlay.querySelector('.fin-janela-erro');
   const enviar = overlay.querySelector('[type=submit]');
-  _ligarCampoValor(campoValor);
-  (campoValor || campoData).focus();
-  campoValor?.select();
-
   const fechar = () => {
     document.removeEventListener('keydown', onKey, true);
     overlay.remove();
@@ -1590,19 +1689,92 @@ function _abrirJanela({ titulo, texto, valor, rotuloValor, data, rotuloData, dat
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay || e.target.closest('[data-cancelar]')) fechar();
   });
-
   overlay.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const mostrarErro = (msg) => { erro.textContent = msg; erro.hidden = false; enviar.disabled = false; };
-    const v = temValor ? _lerValorBR(campoValor.value) : undefined;
-    if (temValor && isNaN(v)) return mostrarErro('Digite um valor, por exemplo 1.500,00.');
-    if (!campoData.value) return mostrarErro('Escolha uma data.');
-    if (dataMax && campoData.value > dataMax) return mostrarErro('A data não pode ser depois de hoje.');
     enviar.disabled = true;
-    const falha = await aoConfirmar({ valor: v, data: campoData.value });
-    if (falha) return mostrarErro(falha);
-    fechar();
+    const falha = await aoEnviar(overlay);
+    if (!falha) return fechar();
+    erro.textContent = falha;
+    erro.hidden = false;
+    enviar.disabled = false;
   });
+  return overlay;
+}
+
+/**
+ * Janela com data e, se "valor" for informado, um campo de valor. aoConfirmar recebe
+ * { valor, data } e devolve uma mensagem de erro, ou nada quando deu certo (a janela fecha).
+ */
+function _abrirJanela({ titulo, texto, valor, rotuloValor, data, rotuloData, dataMax, botao, aoConfirmar }) {
+  const temValor = valor !== undefined;
+  const overlay = _montarJanela({
+    titulo, texto, botao,
+    campos: `
+      ${temValor ? `<div class="fin-form-group">
+        <label class="fin-form-label" for="fin-janela-valor">${rotuloValor}</label>
+        <input class="fin-form-input" id="fin-janela-valor" inputmode="decimal" autocomplete="off" value="${_valorParaCampo(valor)}" />
+      </div>` : ''}
+      <div class="fin-form-group">
+        <label class="fin-form-label" for="fin-janela-data">${rotuloData}</label>
+        <input class="fin-form-input" id="fin-janela-data" type="date" value="${data}" ${dataMax ? `max="${dataMax}"` : ''} />
+      </div>`,
+    aoEnviar: () => {
+      const v = temValor ? _lerValorBR(campoValor.value) : undefined;
+      if (temValor && isNaN(v)) return 'Digite um valor, por exemplo 1.500,00.';
+      if (!campoData.value) return 'Escolha uma data.';
+      if (dataMax && campoData.value > dataMax) return 'A data não pode ser depois de hoje.';
+      return aoConfirmar({ valor: v, data: campoData.value });
+    },
+  });
+  const campoValor = overlay.querySelector('#fin-janela-valor');
+  const campoData = overlay.querySelector('#fin-janela-data');
+  _ligarCampoValor(campoValor);
+  (campoValor || campoData).focus();
+  campoValor?.select();
+}
+
+/** Correção manual de um mês do demonstrativo; campo vazio volta ao cálculo automático */
+function _abrirAjusteMes(mes) {
+  const d = _dadosDemonstrativo(_lancamentos('receita'), _lancamentos('despesa'), _hojeIso(), _state.demonstrativo)
+    .find(x => x.mes === mes);
+  if (!d) return;
+  const inadAuto = d.auto.vencido > 0 ? `${(d.auto.atrasado / d.auto.vencido * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : 'sem dados';
+  const campo = (chave, rotulo, automatico) => `
+    <div class="fin-form-group">
+      <label class="fin-form-label" for="fin-ajuste-${chave}">${rotulo}</label>
+      <input class="fin-form-input" id="fin-ajuste-${chave}" inputmode="decimal" autocomplete="off"
+        placeholder="Automático: ${automatico}" value="${_valorParaCampo(d.ajuste[chave])}" />
+    </div>`;
+
+  const overlay = _montarJanela({
+    titulo: `Corrigir ${_nomeMes(mes)}`,
+    texto: 'O valor digitado fica fixo, no Previsto e no Realizado, e para de acompanhar os lançamentos. Deixe o campo vazio para usar o automático.',
+    campos: campo('entradas', 'Entradas', _fmtBRL(d.auto.entradas))
+      + campo('saidas', 'Saídas', _fmtBRL(d.auto.saidas))
+      + campo('inadimplencia', 'Inadimplência (%)', inadAuto),
+    botao: 'Salvar',
+    aoEnviar: async (janela) => {
+      const ler = (chave) => {
+        const texto = janela.querySelector(`#fin-ajuste-${chave}`).value.replace('%', '').trim();
+        return texto === '' ? null : _lerValorBR(texto);
+      };
+      const ajuste = { entradas: ler('entradas'), saidas: ler('saidas'), inadimplencia: ler('inadimplencia') };
+      const invalido = v => v !== null && !(v >= 0);
+      if (invalido(ajuste.entradas) || invalido(ajuste.saidas)) return 'Digite valores válidos, por exemplo 1.500,00.';
+      if (invalido(ajuste.inadimplencia) || ajuste.inadimplencia > 100) return 'A inadimplência vai de 0 a 100%.';
+      const { data, error } = await FinanceiroDemonstrativoAjustes.set(mes, ajuste);
+      if (error) {
+        console.error('[Financeiro] Erro ao salvar ajuste do demonstrativo:', error);
+        return 'Não foi possível salvar a correção. Tente de novo.';
+      }
+      _state.ajustes = [..._state.ajustes.filter(a => a.mes !== mes), data];
+      _renderGeral();
+      _showToast('Demonstrativo atualizado');
+    },
+  });
+  _ligarCampoValor(overlay.querySelector('#fin-ajuste-entradas'));
+  _ligarCampoValor(overlay.querySelector('#fin-ajuste-saidas'));
+  overlay.querySelector('#fin-ajuste-entradas').focus();
 }
 
 /** Atualiza os lançamentos já carregados, sem buscar tudo de novo no banco */
@@ -1705,6 +1877,8 @@ function _ligarConteudo(area) {
       if (fin === 'baixa') _abrirBaixa(type, ids);
       if (fin === 'desfazer') _desfazerBaixa(type, ids);
       if (fin === 'excluir') _excluirLancamento(type, ids[0], alvo);
+      if (fin === 'ajustar-mes') _abrirAjusteMes(alvo.dataset.mes);
+      if (fin === 'demonstrativo') { _state.demonstrativo = alvo.dataset.visao; _renderGeral(); }
       if (fin === 'filtro') { _state.abas[type].filtro = alvo.dataset.filtro; _renderLista(type); }
       if (fin === 'limpar-selecao') { _state.abas[type].sel.clear(); _renderLista(type); }
       return;

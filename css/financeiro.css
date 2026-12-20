@@ -299,6 +299,65 @@
 
 .fin-link:hover { text-decoration: underline; }
 
+/* ---- DEMONSTRATIVO MENSAL ---- */
+.fin-demo { margin-bottom: 18px; }
+
+.fin-demo-rolagem {
+  overflow-x: auto;
+  margin-top: 10px;
+  scrollbar-width: thin;
+}
+
+.fin-demo table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.fin-demo th,
+.fin-demo td {
+  padding: 11px 14px;
+  text-align: right;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.fin-demo th:first-child {
+  position: sticky;
+  left: 0;
+  background: #0D0D0D;
+  background-clip: padding-box;
+  padding-left: 0;
+  text-align: left;
+}
+
+.fin-demo thead th,
+.fin-demo thead td {
+  border-top: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #AAA;
+}
+
+.fin-demo tbody th {
+  font-weight: 600;
+}
+
+.fin-demo tbody th::first-letter { text-transform: uppercase; }
+
+.fin-demo tbody th span {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: #AAA;
+}
+
+.fin-demo tfoot th,
+.fin-demo tfoot td {
+  font-weight: 700;
+  border-top-color: rgba(255, 255, 255, 0.2);
+}
+
 /* ---- RECEBER E PAGAR ---- */
 #panel-receita,
 #panel-despesa {
