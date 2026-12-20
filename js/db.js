@@ -2454,6 +2454,9 @@ export const FinanceiroReceitas = {
       .eq('receita_status', 'Pendente')
       .gte('data_vencimento', startOfMonth);
   },
+  async updateMany(ids, payload) {
+    return supabase.from('financeiro_receitas').update(payload).in('receita_id', ids);
+  },
   async delete(id) {
     return supabase.from('financeiro_receitas').delete().eq('receita_id', id);
   },
@@ -2495,9 +2498,26 @@ export const FinanceiroDespesas = {
   async update(id, payload) {
     return supabase.from('financeiro_despesas').update(payload).eq('despesa_id', id).select().single();
   },
+  async updateMany(ids, payload) {
+    return supabase.from('financeiro_despesas').update(payload).in('despesa_id', ids);
+  },
   async delete(id) {
     return supabase.from('financeiro_despesas').delete().eq('despesa_id', id);
   }
+};
+
+/** Saldo inicial do caixa: uma linha só (id 1). Ver sql/financeiro_caixa_inicial.sql */
+export const FinanceiroCaixaInicial = {
+  async get() {
+    return supabase.from('financeiro_caixa_inicial').select('data_inicio, saldo_inicial').eq('id', 1).maybeSingle();
+  },
+  async set(dataInicio, saldoInicial) {
+    return supabase
+      .from('financeiro_caixa_inicial')
+      .upsert({ id: 1, data_inicio: dataInicio, saldo_inicial: saldoInicial, atualizado_em: new Date().toISOString() }, { onConflict: 'id' })
+      .select('data_inicio, saldo_inicial')
+      .single();
+  },
 };
 
 // ══════════════════════════════════════════════════════════════════
