@@ -1340,12 +1340,20 @@ function _lancamentos(tipo) {
   const { campos, lista } = _TIPOS[tipo];
   const hoje = _hojeIso();
   const nomes = new Map(_state.clientes.map(c => [Number(c.cliente_id), c.cliente_nome]));
+  const churns = new Map(_state.clientes
+    .filter(c => c.cliente_churn && c.data_churn)
+    .map(c => [Number(c.cliente_id), _toInputDate(c.data_churn)]));
+  const mesAtual = hoje.slice(0, 7);
 
   return lista().map(o => {
     const status = (o[campos.status] || '').trim().toLowerCase();
     const venc = _toInputDate(o.data_vencimento);
+    const churn = (tipo === 'receita' && churns.get(Number(o.cliente_id))) || '';
+    const churnMes = churn.slice(0, 7);
     const situacao = status === 'pago' ? 'pago'
       : status === 'cancelado' ? 'cancelado'
+      // Cobrança de mês depois do churn: o cliente já tinha saído, não é dívida
+      : churnMes && venc.slice(0, 7) > churnMes ? 'depoisChurn'
       : venc && venc < hoje ? 'atrasado' : 'aberto';
     return {
       tipo,
@@ -1361,8 +1369,21 @@ function _lancamentos(tipo) {
       // Lançamento marcado como pago sem data usa o vencimento
       baixa: status === 'pago' ? (_toInputDate(o[campos.baixa]) || venc) : '',
       situacao,
+      churn,
+      // Churn sem baixa: o cliente tem até o fim do mês do churn; depois disso vai para Inadimplentes
+      inadimplente: situacao === 'atrasado' && !!churnMes && mesAtual > churnMes,
     };
   });
+}
+
+/** Fora de todas as contas: cancelado ou cobrado depois do churn */
+function _foraDasContas(l) {
+  return l.situacao === 'cancelado' || l.situacao === 'depoisChurn';
+}
+
+/** Vai para a aba Inadimplentes, e não para Receber */
+function _naAbaInadimplentes(l) {
+  return l.inadimplente || l.situacao === 'depoisChurn';
 }
 
 /** Antes da data de início do caixa os lançamentos não contam como atraso */
@@ -1373,7 +1394,7 @@ function _contaNoControle(l) {
 /** Itens da aba: os do mês selecionado e os atrasados de meses anteriores */
 function _itensDaAba(tipo) {
   const mes = _mesSelecionado();
-  return _lancamentos(tipo).filter(l =>
+  return _lancamentos(tipo).filter(l => !_naAbaInadimplentes(l)).filter(l =>
     l.venc.startsWith(mes) || (l.situacao === 'atrasado' && l.venc < mes && _contaNoControle(l)));
 }
 
@@ -1391,6 +1412,7 @@ function _itensVisiveis(tipo) {
 function _textoSituacao(l) {
   if (l.situacao === 'pago') return `<span class="fin-sit-pago">${_TIPOS[l.tipo].feito} em ${_formatISODate(l.baixa)}</span>`;
   if (l.situacao === 'cancelado') return '<span class="fin-sit-neutra">Cancelado</span>';
+  if (l.situacao === 'depoisChurn') return '<span class="fin-sit-neutra">Gerada depois do churn, confira</span>';
   const dias = _diasEntre(_hojeIso(), l.venc);
   if (l.situacao === 'atrasado') return `<span class="fin-sit-atrasado">Atrasado há ${_plural(-dias, 'dia', 'dias')}</span>`;
   if (dias === 0) return '<span class="fin-sit-aberto">Vence hoje</span>';
@@ -1443,10 +1465,10 @@ function _htmlCaixa(receitas, despesas, mes, hoje) {
  * cálculo, nas duas visões; "auto" guarda os números calculados.
  */
 function _dadosDemonstrativo(receitas, despesas, hoje, visao) {
-  const conta = l => l.situacao !== 'cancelado' && (visao === 'previsto' || l.situacao === 'pago');
+  const conta = l => !_foraDasContas(l) && (visao === 'previsto' || l.situacao === 'pago');
   const doMes = mes => l => l.venc.startsWith(mes);
   const mesAtual = hoje.slice(0, 7);
-  const primeiro = receitas.filter(l => l.venc && l.situacao !== 'cancelado').map(l => l.venc.slice(0, 7)).sort()[0];
+  const primeiro = receitas.filter(l => l.venc && !_foraDasContas(l)).map(l => l.venc.slice(0, 7)).sort()[0];
   if (!primeiro || primeiro > mesAtual) return [];
 
   const meses = [];
@@ -1458,7 +1480,7 @@ function _dadosDemonstrativo(receitas, despesas, hoje, visao) {
 
   return meses.map(mes => {
     const recMes = receitas.filter(doMes(mes));
-    const vencidas = recMes.filter(l => l.situacao !== 'cancelado' && l.venc < hoje && _contaNoControle(l));
+    const vencidas = recMes.filter(l => !_foraDasContas(l) && l.venc < hoje && _contaNoControle(l));
     const auto = {
       entradas: _somar(recMes.filter(conta)),
       saidas: _somar(despesas.filter(doMes(mes)).filter(conta)),
@@ -1552,7 +1574,7 @@ function _renderGeral() {
 
   const hoje = _hojeIso();
   const mes = _mesSelecionado();
-  const doMes = l => l.venc.startsWith(mes) && l.situacao !== 'cancelado';
+  const doMes = l => l.venc.startsWith(mes) && !_foraDasContas(l);
   const pago = l => l.situacao === 'pago';
   const pct = (parte, total) => total > 0 ? Math.round(parte / total * 100) : 0;
 
@@ -1564,7 +1586,8 @@ function _renderGeral() {
   const desFeito = _somar(despesas.filter(l => doMes(l) && pago(l)));
 
   // Atrasos de clientes
-  const atrasadas = receitas.filter(l => l.situacao === 'atrasado' && l.valor > 0 && _contaNoControle(l));
+  const atrasadas = receitas.filter(l => l.situacao === 'atrasado' && !l.inadimplente && l.valor > 0 && _contaNoControle(l));
+  const deChurn = _somar(receitas.filter(l => l.inadimplente));
   const anteriores = _somar(atrasadas.filter(l => l.venc.slice(0, 7) < mes));
   const vencidoMes = _somar(receitas.filter(l => doMes(l) && l.venc < hoje && _contaNoControle(l)));
   const inadimplencia = pct(_somar(atrasadas.filter(doMes)), vencidoMes);
@@ -1625,7 +1648,8 @@ function _renderGeral() {
         <div class="fin-kpi-titulo">Clientes em atraso</div>
         <div class="fin-kpi-valor ${atrasadas.length ? 'fin-sit-atrasado' : ''}">${_fmtBRL(_somar(atrasadas))}</div>
         <div class="fin-kpi-detalhe">Inadimplência do mês: <strong>${inadimplencia}%</strong> do que já venceu${
-          anteriores > 0 ? `<br>${_fmtBRL(anteriores)} de meses anteriores` : ''}</div>
+          anteriores > 0 ? `<br>${_fmtBRL(anteriores)} de meses anteriores` : ''}${
+          deChurn > 0 ? `<br>Fora isso, ${_fmtBRL(deChurn)} de inadimplentes de churn` : ''}</div>
       </div>
     </div>
 
@@ -1711,10 +1735,63 @@ function _renderLista(tipo) {
   }).join('');
 }
 
+function _renderInadimplentes() {
+  const painel = document.getElementById('panel-inadimplentes');
+  if (!painel) return;
+  const hoje = _hojeIso();
+  const itens = _lancamentos('receita').filter(_naAbaInadimplentes);
+  const devendo = itens.filter(l => l.inadimplente);
+  const clientes = new Set(devendo.map(l => l.grupo)).size;
+
+  const aba = document.querySelector('.fin-aba[data-tab="inadimplentes"]');
+  if (aba) aba.textContent = clientes ? `Inadimplentes (${clientes})` : 'Inadimplentes';
+
+  const resumo = painel.querySelector('.fin-inad-resumo');
+  resumo.innerHTML = devendo.length
+    ? `<strong>${_plural(clientes, 'cliente', 'clientes')} em churn devendo ${_fmtBRL(_somar(devendo))}.</strong> Entram aqui quando vira o mês do churn sem baixa.`
+    : 'Nenhum cliente em churn devendo. Quem vira churn tem até o fim do mês do churn para pagar; sem baixa, aparece aqui.';
+
+  const tbody = painel.querySelector('tbody');
+  if (_state.erroCarga || !itens.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="fin-empty-state">${_state.erroCarga
+      ? 'Não foi possível carregar os lançamentos. Atualize a página para tentar de novo.'
+      : 'Nada por aqui.'}</td></tr>`;
+    return;
+  }
+
+  const grupos = new Map();
+  itens.forEach(l => grupos.set(l.grupo, [...(grupos.get(l.grupo) || []), l]));
+  tbody.innerHTML = [...grupos.values()]
+    .map(g => g.sort((a, b) => a.venc.localeCompare(b.venc)))
+    .sort((a, b) => _somar(b.filter(l => l.inadimplente)) - _somar(a.filter(l => l.inadimplente)))
+    .map(g => {
+      const deve = g.filter(l => l.inadimplente);
+      const cab = `
+        <tr class="fin-inad-cliente">
+          <th colspan="5" scope="rowgroup">${_esc(g[0].nome)} <span>churn em ${_formatISODate(g[0].churn)}</span></th>
+          <td class="fin-cel-valor ${deve.length ? 'fin-sit-atrasado' : ''}">${deve.length ? _fmtBRL(_somar(deve)) : ''}</td>
+          <td class="fin-cel-acoes">${deve.length > 1 ? _botaoBaixa('receita', deve.map(l => l.id)).replace('Dar baixa', 'Baixa em tudo') : ''}</td>
+        </tr>`;
+      return cab + g.map(l => `
+        <tr class="fin-row-clickable" data-id="${l.id}" data-type="receita">
+          <td></td>
+          <td>${_esc(l.desc)}</td>
+          <td>${_formatISODate(l.venc)}</td>
+          <td colspan="2">${l.inadimplente ? `<span class="fin-sit-atrasado">Atrasado há ${_plural(_diasEntre(l.venc, hoje), 'dia', 'dias')}</span>` : _textoSituacao(l)}</td>
+          <td class="fin-value-cell fin-cel-valor">${_fmtBRL(l.valor)}</td>
+          <td class="fin-cel-acoes">
+            ${l.inadimplente ? _botaoBaixa('receita', [l.id]) : ''}
+            <button class="fin-btn-delete-row" data-fin="excluir" data-type="receita" data-ids="${l.id}" title="Excluir" aria-label="Excluir ${_esc(l.desc)} de ${_esc(l.nome)}">${_ICONE_LIXEIRA}</button>
+          </td>
+        </tr>`).join('');
+    }).join('');
+}
+
 function _renderAll() {
   _renderGeral();
   _renderLista('receita');
   _renderLista('despesa');
+  _renderInadimplentes();
 }
 
 // ── Valores digitados em reais ──────────────────────────────────────
@@ -2092,6 +2169,7 @@ export default {
         <button class="fin-aba active" role="tab" aria-selected="true" data-tab="geral">Visão geral</button>
         <button class="fin-aba" role="tab" aria-selected="false" data-tab="receita">Receber</button>
         <button class="fin-aba" role="tab" aria-selected="false" data-tab="despesa">Pagar</button>
+        <button class="fin-aba" role="tab" aria-selected="false" data-tab="inadimplentes">Inadimplentes</button>
       </div>
 
       <div id="fin-conteudo">
@@ -2100,6 +2178,15 @@ export default {
         </div>
         ${_painelLista('receita', 'Cliente', 'Descrição', 'Buscar cliente')}
         ${_painelLista('despesa', 'Despesa', 'Categoria', 'Buscar despesa')}
+        <div class="fin-tab-panel" id="panel-inadimplentes" role="tabpanel">
+          <p class="fin-inad-resumo"></p>
+          <div class="fin-table-wrapper">
+            <table class="fin-table">
+              <thead><tr><th>Cliente</th><th>Descrição</th><th>Vencimento</th><th colspan="2">Situação</th><th class="fin-cel-valor">Valor</th><th></th></tr></thead>
+              <tbody><tr><td colspan="7" class="fin-empty-state"><span class="smc-loading">Carregando...</span></td></tr></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     `;
   },

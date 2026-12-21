@@ -135,7 +135,8 @@
 .fin-kpi,
 .fin-resumo,
 #panel-receita,
-#panel-despesa {
+#panel-despesa,
+#panel-inadimplentes {
   --black: #FFFFFF;
   --white: #0D0D0D;
   --bg: #1A1A1A;
@@ -360,7 +361,8 @@
 
 /* ---- RECEBER E PAGAR ---- */
 #panel-receita,
-#panel-despesa {
+#panel-despesa,
+#panel-inadimplentes {
   background: #0D0D0D;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: var(--radius-lg);
@@ -370,8 +372,36 @@
 }
 
 #panel-receita .fin-table-wrapper,
-#panel-despesa .fin-table-wrapper {
+#panel-despesa .fin-table-wrapper,
+#panel-inadimplentes .fin-table-wrapper {
   max-height: none;
+}
+
+.fin-inad-resumo {
+  padding: 0 12px 14px;
+  font-size: 13.5px;
+  color: #AAA;
+}
+
+.fin-inad-resumo strong { color: #FFF; }
+
+.fin-table .fin-inad-cliente th,
+.fin-table .fin-inad-cliente td {
+  padding-top: 20px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #FFF;
+  text-transform: none;
+  letter-spacing: 0;
+  background: none;
+  position: static;
+}
+
+.fin-inad-cliente th span {
+  margin-left: 8px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: #AAA;
 }
 
 .fin-filtros {
