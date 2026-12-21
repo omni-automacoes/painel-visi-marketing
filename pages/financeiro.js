@@ -1225,6 +1225,8 @@ async function _sincronizarMensalidadesPeriodo(periodStr, silencioso = false, in
     clientesAtivos.forEach(c => {
       if (jaCadastrados.has(Number(c.cliente_id))) return;
       if (_state.ignoradas.has(`${c.cliente_id}|${periodoKey}`)) return;   // excluída de propósito
+      // Não cobra meses anteriores ao cadastro do cliente
+      if (c.criado_em && periodoKey < new Date(c.criado_em).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7)) return;
 
       const valor = Number(c.cliente_mensalidade || ultimaMensalidadeMap[c.cliente_id] || 0);
 
