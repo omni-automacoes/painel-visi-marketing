@@ -2451,6 +2451,7 @@ export const FinanceiroReceitas = {
       .update({ receita_valor: novoValor })
       .eq('cliente_id', clienteId)
       .eq('receita_tipo', 'Recorrente')
+      .eq('receita_descricao', 'Mensalidade')
       .eq('receita_status', 'Pendente')
       .gte('data_vencimento', startOfMonth);
   },

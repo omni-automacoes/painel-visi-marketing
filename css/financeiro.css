@@ -369,6 +369,11 @@
   color: #FFF;
 }
 
+#panel-receita .fin-table-wrapper,
+#panel-despesa .fin-table-wrapper {
+  max-height: none;
+}
+
 .fin-filtros {
   display: flex;
   flex-wrap: wrap;

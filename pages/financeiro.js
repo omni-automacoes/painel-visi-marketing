@@ -752,6 +752,15 @@ function _abrirModalEdicaoReceita(r) {
   const statusNormalizado = (r.receita_status || '').trim().toLowerCase();
   const isPago = statusNormalizado === 'pago';
   const isAvulso = !r.cliente_id;
+  // Pagamento parcial: só para o que ainda está em aberto
+  const aceitaParcial = !isPago && statusNormalizado !== 'cancelado';
+  const vencRestante = (() => {
+    const base = _toInputDate(r.data_vencimento);
+    if (!base) return '';
+    const d = new Date(`${base}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 15);
+    return d.toISOString().slice(0, 10);
+  })();
 
   const overlay = document.createElement('div');
   overlay.id = 'fin-modal-overlay';
@@ -811,6 +820,18 @@ function _abrirModalEdicaoReceita(r) {
         <label class="fin-form-label" for="fin-rec-pag">Data de Recebimento</label>
         <input class="fin-form-input" id="fin-rec-pag" type="date" value="${_toInputDate(r.data_recebimento)}" />
       </div>
+      ${aceitaParcial ? `
+      <div class="fin-form-row">
+        <div class="fin-form-group">
+          <label class="fin-form-label" for="fin-pago">Valor pago (R$)</label>
+          <input class="fin-form-input" id="fin-pago" type="text" inputmode="decimal" autocomplete="off" placeholder="Se pagou só uma parte" />
+        </div>
+        <div class="fin-form-group" id="fin-restante-group" style="display: none;">
+          <label class="fin-form-label" for="fin-restante-venc">Vencimento do restante</label>
+          <input class="fin-form-input" id="fin-restante-venc" type="date" value="${vencRestante}" />
+        </div>
+      </div>
+      <p class="fin-valor-lido" id="fin-pago-info" aria-live="polite"></p>` : ''}
 
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:24px;">
         <button class="btn btn-ghost" id="fin-modal-delete" style="background:#EF4444; border-color:#EF4444; color:#FFF; padding:10px 16px;">Excluir</button>
@@ -836,6 +857,36 @@ function _abrirModalEdicaoReceita(r) {
   statusSelect.addEventListener('change', () => {
     dateGroup.style.display = statusSelect.value === 'Pago' ? 'block' : 'none';
   });
+
+  // Valor pago: o que faltar vira um novo lançamento em aberto
+  const campoPago = document.getElementById('fin-pago');
+  const lerPagamento = () => {
+    const texto = campoPago?.value.trim() || '';
+    if (!texto) return { vazio: true };
+    const pago = _lerValorBR(texto);
+    const total = _lerValorBR(document.getElementById('fin-valor').value);
+    if (!(pago > 0)) return { erro: 'Digite o valor pago, por exemplo 1.400,00.' };
+    if (isNaN(total)) return { erro: 'Confira o valor da receita.' };
+    if (pago > total) return { erro: 'O valor pago é maior que o valor da receita.' };
+    return { pago, restante: Math.round((total - pago) * 100) / 100 };
+  };
+  const mostrarPagamento = () => {
+    if (!campoPago) return;
+    const p = lerPagamento();
+    const info = document.getElementById('fin-pago-info');
+    document.getElementById('fin-restante-group').style.display = p.restante > 0 ? 'block' : 'none';
+    info.classList.toggle('invalido', !!p.erro);
+    info.textContent = p.vazio ? ''
+      : p.erro || (p.restante > 0
+        ? `Recebido ${_fmtBRL(p.pago)}. Fica em aberto ${_fmtBRL(p.restante)}, num novo lançamento.`
+        : 'Recebido o valor inteiro.');
+    if (!p.vazio && !p.erro && statusSelect.value !== 'Pago') {
+      statusSelect.value = 'Pago';
+      statusSelect.dispatchEvent(new Event('change'));
+    }
+  };
+  campoPago?.addEventListener('input', mostrarPagamento);
+  document.getElementById('fin-valor').addEventListener('input', mostrarPagamento);
 
   const fechar = () => {
     overlay.style.animation = 'finFadeIn 0.2s reverse forwards';
@@ -893,6 +944,17 @@ function _abrirModalEdicaoReceita(r) {
       return;
     }
 
+    const pagamento = lerPagamento();
+    if (pagamento.erro) {
+      _showToast(pagamento.erro);
+      return;
+    }
+    const vencRest = document.getElementById('fin-restante-venc')?.value;
+    if (pagamento.restante > 0 && !vencRest) {
+      _showToast('Escolha o vencimento do restante.');
+      return;
+    }
+
     const saveBtn = document.getElementById('fin-modal-save');
     saveBtn.disabled = true;
     saveBtn.textContent = 'Salvando...';
@@ -908,14 +970,43 @@ function _abrirModalEdicaoReceita(r) {
       receita_status: status
     };
 
+    // Pagamento parcial: esta receita fica com o valor pago e o restante vira outra, em aberto
+    let restante = null;
+    if (!pagamento.vazio) {
+      payload.receita_valor = pagamento.pago;
+      payload.receita_status = 'Pago';
+      // Sem data informada, vale o dia de hoje em Brasília
+      payload.data_recebimento = document.getElementById('fin-rec-pag').value ? payload.data_recebimento : `${_hojeIso()}T12:00:00.000Z`;
+      if (pagamento.restante > 0) {
+        const { data, error: errRest } = await FinanceiroReceitas.create({
+          ...payload,
+          receita_descricao: `${desc} (restante)`,
+          receita_valor: pagamento.restante,
+          data_vencimento: vencRest + 'T12:00:00.000Z',
+          data_recebimento: null,
+          receita_status: 'Pendente',
+        });
+        if (errRest) {
+          console.error(errRest);
+          _showToast('Erro ao lançar o restante. Nada foi alterado.');
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Salvar';
+          return;
+        }
+        restante = data;
+      }
+    }
+
     const { error } = await FinanceiroReceitas.update(r.receita_id, payload);
     if (error) {
       console.error(error);
+      // Não deixa o restante solto se a receita original não foi atualizada
+      if (restante) await FinanceiroReceitas.delete(restante.receita_id);
       _showToast('Erro ao atualizar receita.');
       saveBtn.disabled = false;
       saveBtn.textContent = 'Salvar';
     } else {
-      _showToast('Receita atualizada!');
+      _showToast(restante ? `Pagamento registrado. Ficou em aberto ${_fmtBRL(restante.receita_valor)}.` : 'Receita atualizada!');
       fechar();
       _loadData();
     }
