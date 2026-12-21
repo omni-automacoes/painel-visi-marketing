@@ -1167,6 +1167,9 @@ function _abrirModalEdicaoDespesa(d) {
 }
 
 
+/** Primeiro mês do controle financeiro no painel (o histórico anterior foi limpo) */
+const _INICIO_CONTROLE = '2026-12';
+
 // Sincroniza mensalidades recorrentes de todos os clientes ativos para o período informado
 // incluirExcluidas: true = também recria as mensalidades que o usuário excluiu naquele mês
 async function _sincronizarMensalidadesPeriodo(periodStr, silencioso = false, incluirExcluidas = false) {
@@ -1213,6 +1216,8 @@ async function _sincronizarMensalidadesPeriodo(periodStr, silencioso = false, in
     });
 
     const periodoKey = `${targetYear}-${String(targetMonthIdx + 1).padStart(2, '0')}`;
+    // O controle financeiro começa em dezembro de 2026: meses anteriores não ganham mensalidade automática
+    if (periodoKey < _INICIO_CONTROLE) return 0;
 
     // O botão manual "Sincronizar" libera o mês: mensalidades excluídas voltam a ser geradas
     if (incluirExcluidas) {
