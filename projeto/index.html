@@ -286,43 +286,53 @@ svg text{font-family:var(--font)}
 .dif-n{font-size:13px;color:var(--text2);margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .dif-n b{color:var(--text)}
 /* Auditor: tempo de resposta e o que a IA apontou */
-.tr-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.tr-v{font-size:30px;font-weight:800;letter-spacing:-.025em;line-height:1.1;color:var(--sc)}
-.tr-top .badge{margin-left:0}
-.tr-s{font-size:12.5px;color:var(--muted);margin:6px 0 22px;display:flex;flex-wrap:wrap;gap:4px 14px}
+.tr-s{font-size:14px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 16px}
 .tr-s b{color:var(--text2);font-weight:700}
 .tr-s b.pos-t{color:var(--good)} .tr-s b.neg-t{color:var(--bad)}
-.tr-s .lnk{font-size:12.5px}
-.tr-h{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:10px}
-.tr-h .lg{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--good)}
-.tr-h .lg i{width:16px;border-top:2px dashed var(--good)}
-.tr-ch{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;margin-bottom:20px}
-.tr-plot{position:relative;height:104px;border-bottom:1px solid var(--line2)}
+.tr-s .lnk{font-size:14px}
+.tr-ch{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}
+.tr-plot{position:relative;height:250px;border-bottom:1px solid var(--line2)}
 .tr-plot i{position:absolute;left:20%;right:20%;bottom:0;border-radius:7px 7px 2px 2px;background:var(--sc);opacity:.4}
-.tr-plot span{position:absolute;left:-4px;right:-4px;text-align:center;font-size:12px;font-weight:700;color:var(--text2);white-space:nowrap}
+.tr-plot span{position:absolute;left:-4px;right:-4px;text-align:center;font-size:15px;font-weight:700;color:var(--text2);white-space:nowrap}
 .tr-col.on .tr-plot i{opacity:1}
 .tr-col.on .tr-plot span{color:var(--text)}
-.tr-lab{text-align:center;font-size:11.5px;color:var(--muted);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-lab{text-align:center;font-size:13px;color:var(--muted);margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tr-col.on .tr-lab{color:var(--text);font-weight:700}
-.tr-ov{position:absolute;left:0;right:0;top:0;height:104px;pointer-events:none}
+.tr-ov{position:absolute;left:0;right:0;top:0;height:250px;pointer-events:none}
 .tr-ov i{position:absolute;left:0;right:0;border-top:2px dashed color-mix(in srgb,var(--good) 75%,transparent)}
-.wk{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px;margin-bottom:20px}
-.wk div{background:var(--card2);border-radius:12px;padding:9px 12px;font-size:11.5px;color:var(--muted)}
-.wk b{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--text);margin-top:2px;white-space:nowrap}
-.rs{padding:14px 16px;border-radius:14px;background:var(--card2)}
-.rs-h{display:flex;align-items:baseline;gap:8px;font-size:13px;color:var(--text2);flex-wrap:wrap}
-.rs-h b{font-size:15px;color:var(--text)}
-.rs-h em{margin-left:auto;font-style:normal;font-weight:800;color:var(--sc)}
-.rs .bar{margin:10px 0}
-.rs-f{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:8px}
-.rs-f b{color:var(--text)}
-/* Atendimento: tempo numa faixa na largura toda e, embaixo, os apontamentos em colunas (textos longos não esticam o tempo) */
+/* Atendimento: o tempo numa faixa de quadros da mesma altura (rótulo, número, detalhe) e, embaixo, os apontamentos em colunas */
 .aud-v{display:grid;gap:20px}
-.tr-g{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:20px 32px;align-items:start}
-.tr-g .tr-ch,.tr-g .wk{margin-bottom:0}
-.tr-g .rs{margin:0}
-.tr-g .tr-s{margin-bottom:0}
-.tr-g .tr-s+.rs{margin-top:16px}
+.tr-g{display:grid;grid-template-columns:var(--gc);gap:12px;align-items:stretch}
+.tr-g>div{display:grid;gap:12px;min-width:0}
+.tq{display:flex;flex-direction:column;gap:14px;min-width:0;min-height:158px;padding:18px 20px;border-radius:16px;background:var(--card2)}
+.tq-h{display:flex;align-items:center;gap:10px;min-height:26px;font-size:14px;font-weight:600;color:var(--text2)}
+.tq-h .lg{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:13px;color:var(--good);white-space:nowrap}
+.tq-h .lg i{width:16px;border-top:2px dashed var(--good)}
+.tq-h .badge{font-size:12.5px}
+.tq-v{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 14px;font-size:46px;font-weight:800;letter-spacing:-.03em;line-height:48px;color:var(--sc)}
+.tq>:last-child:not(:first-child){margin-top:auto}
+.tq-v small{font-size:20px;font-weight:700;letter-spacing:-.01em;color:var(--text)}
+.tq-f{display:flex;align-items:baseline;gap:8px;font-size:14px;color:var(--muted)}
+.tq-f b{color:var(--text)}
+.tq .bar{height:10px;border-radius:5px;margin-bottom:12px}
+.tq .bar i{border-radius:5px}
+.wk{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px}
+.wk .tq{padding:18px 16px}
+.wk .tq-h{white-space:nowrap}
+.wk .tq-v{font-size:32px;padding-top:4px;white-space:nowrap}
+.wk .tq-f{font-size:13px;white-space:nowrap}
+/* com a evolução ao lado: semanas em lista; só 1 ou 2 semanas (.par) ficam embaixo do gráfico */
+@media (min-width:1101px){
+  .wk.lin{grid-auto-flow:row}
+  .wk.lin.par{grid-auto-flow:column}
+  .wk.lin .tq{flex-direction:row;align-items:center;gap:12px;min-height:56px;padding:10px 18px}
+  .wk.lin .tq>*,.wk.lin .tq>:last-child{margin:0}
+  .wk.lin .tq-h{flex:1}
+  .wk.lin .tq-v{font-size:24px;line-height:1.2;padding:0}
+  .wk.lin .tq-f{order:-1}
+  .wk.lin .tq-f span:last-child{display:none}
+  .c-par .tr-plot,.c-par .tr-ov{height:190px}
+}
 .ap-c{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0 28px;align-items:start}
 .ap-c .ap-g+.ap-g{padding-left:28px;border-left:1px solid var(--line);align-self:stretch}
 .ap-g h4{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--text2);margin:0 0 8px}
@@ -332,7 +342,6 @@ svg text{font-family:var(--font)}
 .ap-g li::before{content:"";position:absolute;left:2px;top:.58em;width:6px;height:6px;border-radius:2px;background:var(--sc)}
 .ap-n{font-size:12.5px;color:var(--muted);margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .aud-vz{font-size:13.5px;color:var(--muted)}
-@media (max-width:640px){.wk{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .empty{padding:34px 24px;text-align:center}
 .empty h3{font-size:18px;font-weight:800}
 .empty p{color:var(--muted);font-size:13.5px;margin:6px auto 18px;max-width:520px}
@@ -514,14 +523,26 @@ body:not(.embed) #btnTela{display:none}
 @media (max-width:1100px){
   .kpis,.kpis.m{grid-template-columns:repeat(2,minmax(0,1fr))}
   .kpis.m .fat{grid-column:1/-1}
+  .tr-g{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tr-g>.c-sem{grid-column:1/-1;order:3}
   .fz-g{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:900px){.duo{grid-template-columns:minmax(0,1fr)}.cfg-grid{grid-template-columns:minmax(0,1fr)}
-  .tr-g,.ap-c{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
+  .ap-c{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
   .ap-c .ap-g+.ap-g{margin-top:16px;padding:16px 0 0;border-left:0;border-top:1px solid var(--line)}}
 @media (max-width:640px){
   .kpis,.kpis.m{grid-template-columns:minmax(0,1fr)}
   .kc{min-height:0}
+  .tr-g{grid-template-columns:minmax(0,1fr)}
+  .tq{min-height:0;padding:16px 18px}
+  .tr-plot,.tr-ov{height:170px}
+  .wk{grid-auto-flow:row;gap:8px}
+  .wk .tq{flex-direction:row;align-items:center;gap:12px;min-height:54px;padding:10px 18px}
+  .wk .tq-h{flex:1}
+  .wk .tq-v{font-size:24px;line-height:1.2;padding:0}
+  .wk .tq>*,.wk .tq>:last-child:not(:first-child){margin:0}
+  .wk .tq-f{order:-1}
+  .wk .tq-f span:last-child{display:none}
   .fase{padding:20px}
   .crt-h{display:none}
   .crt-r{grid-template-columns:24px repeat(3,minmax(0,1fr));gap:4px 10px}
@@ -1823,33 +1844,36 @@ function tempoHTML(p,i,c){
     delta=Math.round(Math.abs(dm))<1?'<span>Igual a '+ymNome(ymAdd(p.inicio,ant.i))+'</span>':
       '<span><b class="'+(dm<0?'pos-t':'neg-t')+'">'+(dm<0?'↓ ':'↑ ')+fmtMin(Math.abs(dm))+' ('+(dm<0?'−':'+')+pct(Math.abs(r),0)+')</b> sobre '+ymNome(ymAdd(p.inicio,ant.i))+'</span>';}
   const manual=a.tMin!=null&&tempoAuto(a)!=null;
-  const topo='<div class="tr-top s-'+k+'"><div class="tr-v">'+fmtMin(tm)+'</div><span class="badge"><i class="dot"></i>'+lb+'</span></div>'+
+  const mes=ymNome(ymAdd(p.inicio,i)),topo='<div class="tq s-'+k+'"><div class="tq-h">Em '+mes+'<span class="badge"><i class="dot"></i>'+lb+'</span></div><div class="tq-v">'+fmtMin(tm)+'</div>'+
     '<div class="tr-s"><span>Alvo: <b>até '+fmtMin(alvo)+'</b></span>'+delta+
       (!manual&&a.pQtd!=null?'<span>1ª resposta de '+int(a.pQtd)+' leads de campanha'+(i===ih?' até hoje':'')+'</span>':a.tQtd>0&&!manual?'<span>'+int(a.tQtd)+' respostas medidas'+(i===ih?' até hoje':'')+'</span>':'')+
-      (manual?'<span>Digitado na tela (Auditor: '+fmtMin(tempoAuto(a))+') <button type="button" class="lnk so-gestor" data-act="tempoAuto">voltar ao Auditor</button></span>':'')+'</div>';
+      (manual?'<span>Digitado na tela (Auditor: '+fmtMin(tempoAuto(a))+') <button type="button" class="lnk so-gestor" data-act="tempoAuto">voltar ao Auditor</button></span>':'')+'</div></div>';
   /* evolução mês a mês, até o mês atual */
   const fim=Math.min(ih,nMeses(p)-1),cols=[];let evol='',sem='',lidos='';
   for(let j=0;j<=fim;j++)cols.push({j,t:tempoMedio(audMes(p,j))});
   if(cols.filter(x=>x.t!=null).length>1){
     const teto=Math.max(alvo,...cols.map(x=>x.t||0))*1.28,P=v=>clamp(v/teto*100,0,100);
-    evol='<div class="tr-h"><span>Mês a mês</span><span class="lg"><i></i>alvo '+fmtMin(alvo)+'</span></div><div class="tr-ch">'+
+    evol='<div class="tq"><div class="tq-h">Mês a mês<span class="lg"><i></i>alvo '+fmtMin(alvo)+'</span></div><div class="tr-ch">'+
       cols.map(x=>'<div class="tr-col s-'+nivelTempo(x.t,alvo)+(x.j===i?' on':'')+'"><div class="tr-plot">'+(x.t!=null?'<i style="height:'+P(x.t).toFixed(1)+'%"></i><span style="bottom:calc('+P(x.t).toFixed(1)+'% + 4px)">'+fmtMin(x.t)+'</span>':'<span style="bottom:4px">—</span>')+'</div>'+
         '<div class="tr-lab">'+ymCurto(ymAdd(p.inicio,x.j)).split('/')[0]+(x.j===ih&&x.t!=null?' · parcial':'')+'</div></div>').join('')+
-      '<div class="tr-ov"><i style="bottom:'+P(alvo).toFixed(1)+'%"></i></div></div>';
+      '<div class="tr-ov"><i style="bottom:'+P(alvo).toFixed(1)+'%"></i></div></div></div>';
   }
   /* semanas do mês */
   if(a.semanas&&a.semanas.length&&a.tMin==null)
-    sem='<div class="tr-h"><span>Semanas de '+ymNome(ymAdd(p.inicio,i))+'</span></div><div class="wk">'+a.semanas.map(w=>'<div class="s-'+nivelTempo(w[1],alvo)+'">'+esc(w[0])+'<b><span class="dot"></span>'+fmtMin(w[1])+'</b></div>').join('')+'</div>';
+    sem='<div class="wk'+(evol?' lin'+(a.semanas.length<3?' par':''):'')+'">'+a.semanas.map(w=>{const kw=nivelTempo(w[1],alvo);
+      return '<div class="tq s-'+kw+'"><div class="tq-h">'+esc(w[0])+'</div><div class="tq-v">'+fmtMin(w[1])+'</div><div class="tq-f"><span class="dot"></span><span>'+({ok:'No alvo',atencao:'Acima',critico:'Muito acima'}[kw]||'Sem medição')+'</span></div></div>';}).join('')+'</div>';
   /* leads respondidos */
   if(a.semResp!=null&&c&&c.leads>0){
     const resp=Math.max(0,c.leads-a.semResp),r=resp/c.leads,sr=a.semResp/c.leads,kr=sr<=0.05?'ok':sr<=0.1?'atencao':'critico';
-    lidos='<div class="rs s-'+kr+'"><div class="rs-h"><span>Leads respondidos</span><b>'+int(resp)+' de '+int(c.leads)+'</b><em>'+pct(r,0)+'</em></div>'+
-      '<div class="bar"><i style="width:'+(r*100).toFixed(1)+'%"></i></div>'+
-      '<div class="rs-f"><span class="dot"></span><span><b>'+int(a.semResp)+(a.semResp===1?' lead':' leads')+'</b> sem nenhuma resposta'+(i===ih?' até hoje':'')+'</span></div></div>';
+    lidos='<div class="tq s-'+kr+'"><div class="tq-h">Leads respondidos</div><div class="tq-v">'+pct(r,0)+'<small>'+int(resp)+' de '+int(c.leads)+'</small></div>'+
+      '<div><div class="bar"><i style="width:'+(r*100).toFixed(1)+'%"></i></div>'+
+      '<div class="tq-f"><span class="dot"></span><span><b>'+int(a.semResp)+(a.semResp===1?' lead':' leads')+'</b> sem nenhuma resposta'+(i===ih?' até hoje':'')+'</span></div></div></div>';
   }
-  /* até 3 colunas: com a evolução e as semanas, os leads respondidos ficam embaixo do tempo */
-  const junta=evol&&sem,blocos=[topo+(junta?lidos:''),evol,sem,junta?'':lidos].filter(Boolean);
-  return h+'<div class="tr-g">'+blocos.map(b=>'<div>'+b+'</div>').join('')+'</div><div class="fn-note">'+(a.pQtd!=null&&!manual?'Resposta típica, como no Auditor: 70% dos leads de campanha tiveram a 1ª resposta nesse tempo ou menos (sem os dias em que a captura falhou). ':'')+'Conta só o horário comercial: segunda a sexta, das 8h às 18h, sem o intervalo das 12h às 13h. Lead que chega fora do horário conta a partir da abertura seguinte.</div></div>';
+  /* no mês 1: tempo, semanas e leads lado a lado; com a evolução mês a mês, os leads ficam embaixo do tempo e as semanas viram lista (ou, se forem só 1 ou 2, ficam embaixo do gráfico) */
+  const fr=x=>'minmax(0,'+x+'fr)',par=evol&&sem&&a.semanas.length<3,cS=sem&&!par?'<div class="c-sem">'+sem+'</div>':'',cE=evol?(par?'<div class="c-par">'+evol+sem+'</div>':'<div>'+evol+'</div>'):'';
+  const cols3=evol?'<div>'+topo+lidos+'</div>'+cE+cS:'<div>'+topo+'</div>'+cS+(lidos?'<div>'+lidos+'</div>':'');
+  const gc=evol?[1,1.25].concat(cS?.8:[]):[1].concat(sem?clamp(a.semanas.length*.42,.6,2):[],lidos?1:[]);
+  return h+'<div class="tr-g" style="--gc:'+gc.map(fr).join(' ')+'">'+cols3+'</div><div class="fn-note">'+(a.pQtd!=null&&!manual?'Resposta típica, como no Auditor: 70% dos leads de campanha tiveram a 1ª resposta nesse tempo ou menos (sem os dias em que a captura falhou). ':'')+'Conta só o horário comercial: segunda a sexta, das 8h às 18h, sem o intervalo das 12h às 13h. Lead que chega fora do horário conta a partir da abertura seguinte.</div></div>';
 }
 function apontouHTML(p,i){
   const ih=idxHoje(p),a=audMes(p,i);
