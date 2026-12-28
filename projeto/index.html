@@ -272,6 +272,12 @@ svg text{font-family:var(--font)}
 .fn-step{display:flex;align-items:center;gap:8px;margin:5px 0 5px 130px;font-size:12.5px;color:var(--muted)}
 .fn-step b{color:var(--text2);font-weight:700}
 .fn-step.gar b{color:var(--bad)}
+.fn-lab.ed-l{display:flex;align-items:center;gap:3px}
+.fn-lab.ed-l span{overflow:hidden;text-overflow:ellipsis}
+.fn-lab .ed{flex:none;background:none;border:0;color:var(--muted);cursor:pointer;line-height:0;padding:5px;border-radius:6px}
+.fn-lab .ed svg{width:14px;height:14px}
+.fn-lab .ed:hover{color:var(--text);background:var(--card2)}
+.fn-fix{margin:5px 0 0 130px;font-size:12.5px;color:var(--warn)}
 .fn-step .tg{font-size:11px;font-weight:800;color:#fff;background:var(--bad);border-radius:7px;padding:2px 8px;letter-spacing:.02em}
 .fn-note{font-size:13px;color:var(--muted);margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .fn-note b{color:var(--text)}
@@ -719,7 +725,7 @@ body:not(.embed) #btnTela{display:none}
   .f-cli select{max-width:none;flex:1}
   .f-div.a{display:none}
   .fn-row{grid-template-columns:92px minmax(0,1fr) 46px}
-  .fn-step{margin-left:104px}
+  .fn-step,.fn-fix{margin-left:104px}
   .dv{grid-template-columns:96px minmax(0,1fr) 80px}
   .composer{flex-wrap:wrap}
   .composer input[type=text]{flex-basis:100%;order:-1}
@@ -1614,6 +1620,14 @@ function funilAuto(p,a,fec){
   if(a.vendas!=null)f[L-1]=a.vendas; /* vendas do Dash, quando vierem, valem sobre as fechadas no WhatsApp: é o mesmo dinheiro do faturamento */
   return f;
 }
+/* etapa de agendamento do funil (só em leads): é a que dá para corrigir no próprio card, quando o Auditor deixa passar */
+function idxAgend(p){return ecom(p)?-1:p.funil.findIndex((nm,k)=>k>0&&k<p.funil.length-1&&/agend/i.test(nm));}
+/* número corrigido à mão e o que o Auditor contou; null quando os dois são iguais ou não há correção */
+function agendCorrigido(p,d){
+  const k=idxAgend(p);if(k<0||!d||!d.man||!d.man.f)return null;
+  const v=num(d.man.f[k]),au=d.fAuto?num(d.fAuto[k]):null;
+  return v!=null&&v!==au?{v,au}:null;
+}
 function efetivar(p,ym){
   const d=mesDe(p,ym),m=d.man||(d.man={}),a=d.auto||(d.auto={});
   d.fec=fechadosAud(p,ym,a.aud);
@@ -2050,11 +2064,13 @@ function vendasLancHTML(p,i,c){
     '<button type="button" class="btn ghost so-gestor" data-act="lancarVenda">+ Lançar venda</button></div>';
 }
 function funilHTML(p,c,i){
-  const steps=etapas(p,c),g=gargalo(steps),max=Math.max(1,...c.f.filter(v=>v!=null)),V=VOC(p);
+  const steps=etapas(p,c),g=gargalo(steps),max=Math.max(1,...c.f.filter(v=>v!=null)),V=VOC(p),kA=i!=null?idxAgend(p):-1;
   let h='<div class="card pane"><div class="pane-h"><span class="sq ac">'+ic('funnel')+'</span>'+(c.fMeta?'Funil da mídia · Meta':V.funil)+'<span class="aux">'+V.conv+': '+pct(c.convTotal)+'</span></div>';
   p.funil.forEach((nm,k)=>{
     const v=c.f[k];
-    h+='<div class="fn-row"><div class="fn-lab" title="'+esc(nm)+'">'+esc(nm)+'</div><div class="fn-bar">'+(v!=null?'<i style="width:'+Math.max(2,v/max*100)+'%"></i>':'')+'</div><div class="fn-val">'+(v!=null?int(v):'—')+'</div></div>';
+    h+='<div class="fn-row"><div class="fn-lab'+(k===kA?' ed-l':'')+'" title="'+esc(nm)+'">'+(k===kA?'<span>'+esc(nm)+'</span><button type="button" class="ed so-gestor" data-act="editarAgend" aria-label="Corrigir agendamentos" title="Corrigir agendamentos">'+ic('edit')+'</button>':esc(nm))+'</div><div class="fn-bar">'+(v!=null?'<i style="width:'+Math.max(2,v/max*100)+'%"></i>':'')+'</div><div class="fn-val">'+(v!=null?int(v):'—')+'</div></div>';
+    const cor=k===kA?agendCorrigido(p,dadosMes(p,i)):null;
+    if(cor)h+='<div class="fn-fix so-gestor">'+(cor.au!=null?'Corrigido à mão (Auditor: '+int(cor.au)+')':'Digitado à mão')+'</div>';
     const s=steps.find(x=>x.a===k);
     if(s){
       const lv=nivelEtapa(s.ratio),isG=g&&g.a===s.a;
@@ -2690,6 +2706,48 @@ async function salvarFechados(){
   }catch(e){falhou(e);}
   finally{if(btn)btn.disabled=false;}
 }
+/* =========================================================
+   Diálogo: corrigir os agendamentos do mês. Usa o mesmo número digitado de Editar números; o Auditor e o Radar não mudam.
+   ========================================================= */
+function abrirAgend(i){
+  const p=proj(),k=idxAgend(p),ym=ymAdd(p.inicio,i);if(k<0)return;
+  const d=mesDe(p,ym),au=d.fAuto?num(d.fAuto[k]):null,cor=agendCorrigido(p,d),v=d.f?num(d.f[k]):null;
+  MES_I=i;dlg.className='sm';
+  dlg.innerHTML='<form class="dlg" id="fAg" autocomplete="off" onsubmit="return false">'+
+    '<div class="dlg-h"><div><h2>Corrigir agendamentos</h2><p>'+ymLongo(ym)+' · use quando o Auditor deixar algum passar</p></div><button type="button" class="x" data-act="fechar" aria-label="Fechar">×</button></div>'+
+    '<div class="dlg-b"><div class="mgrid"><label class="lf" for="agN">'+esc(p.funil[k])+' no mês (total certo)<input id="agN" type="text" inputmode="numeric" data-ag="1" value="'+(v!=null?fmtIn(v):'')+'"></label></div>'+
+      '<div class="hint">'+(au!=null?'O Auditor contou <b>'+int(au)+'</b>. ':'O Auditor não mandou este número. ')+'Vale o que você digitar'+(i===idxHoje(p)?'. Como o mês ainda está correndo, atualize aqui quando houver novos agendamentos.':'.')+'</div>'+
+      '<div class="ve-t" id="agPrev" style="margin-top:14px"></div>'+
+      '<div class="hint">A correção vale só aqui no projeto. O Auditor e o Radar continuam com o número deles.</div>'+
+    '</div><div class="dlg-f">'+(cor?'<button type="button" class="btn danger-ghost" data-act="agendAuto">'+(au!=null?'Voltar ao Auditor':'Apagar')+'</button>':'')+'<span class="grow"></span><button type="button" class="btn ghost" data-act="fechar">Cancelar</button><button type="button" class="btn" data-act="salvarAgend">Salvar</button></div></form>';
+  renderAgPrev();dlg.showModal();$('#agN').focus();$('#agN').select();
+}
+function lerAgend(){const v=numBR($('#agN').value);return v!=null&&v>=0&&v<=100000&&Math.round(v)===v?v:null;}
+function renderAgPrev(){
+  const box=$('#agPrev');if(!box)return;
+  const p=proj(),k=idxAgend(p),f=mesDe(p,ymAdd(p.inicio,MES_I)).f||[],v=lerAgend(),a=num(f[k-1]),b=num(f[k+1]),nm=j=>esc(p.funil[j]),l=[];
+  if(v==null){box.innerHTML='Informe um número inteiro.';return;}
+  if(a>0)l.push(nm(k-1)+' → '+nm(k)+': <b>'+pct(v/a)+'</b> (alvo '+pct(convAlvo(p,k-1))+')');
+  if(b!=null&&v>0)l.push(nm(k)+' → '+nm(k+1)+': <b>'+pct(b/v)+'</b> (alvo '+pct(convAlvo(p,k))+')');
+  if(a!=null&&v>a)l.push('São mais que '+nm(k-1).toLowerCase()+' ('+int(a)+'). Confira.');
+  if(b!=null&&b>v)l.push('São menos que '+nm(k+1).toLowerCase()+' ('+int(b)+'). Confira.');
+  box.innerHTML=l.length?l.join('<br>'):'Sem as outras etapas do funil não dá para calcular a conversão.';
+}
+/* voltar=true tira a correção; número igual ao do Auditor também volta a seguir o Auditor */
+async function salvarAgend(voltar){
+  const p=proj(),ym=ymAdd(p.inicio,MES_I),k=idxAgend(p),d=mesDe(p,ym),m=d.man||(d.man={}),au=d.fAuto?num(d.fAuto[k]):null;
+  let v=voltar?null:lerAgend();
+  if(!voltar&&v==null){toast('Informe quantos agendamentos houve no mês (número inteiro).');$('#agN').focus();return;}
+  if(v===au)v=null;
+  if(v===(m.f?num(m.f[k]):null)){dlg.close();toast('Nada mudou.');return;}
+  const bts=[...dlg.querySelectorAll('.dlg-f .btn')];if(bts.some(b=>b.disabled))return;bts.forEach(b=>{b.disabled=true;});
+  const antes=m.f?m.f.slice():null,f=p.funil.map((_,j)=>m.f?num(m.f[j]):null);f[k]=v;m.f=f.some(x=>x!=null)?f:null;
+  try{
+    await gravarMes(p,ym);efetivar(p,ym);dlg.close();render();
+    toast(v!=null?'Agendamentos de '+ymNome(ym)+' corrigidos: '+int(v)+'.':au!=null?'Agendamentos de '+ymNome(ym)+' voltaram ao número do Auditor: '+int(au)+'.':'Agendamentos de '+ymNome(ym)+' apagados.');
+  }catch(e){m.f=antes;falhou(e);}
+  finally{bts.forEach(b=>{b.disabled=false;});}
+}
 function temDigitado(d){const m=d&&d.man;return !!m&&(m.inv!=null||m.fat!=null||m.tMin!=null||m.semResp!=null||(m.f&&m.f.some(v=>v!=null)));}
 /* o digitado só fica guardado quando é diferente do automático; igual ao automático, volta a seguir o Dash ou o Auditor */
 async function salvarMes(){
@@ -2849,6 +2907,9 @@ document.addEventListener('click',e=>{
     case 'editVenda':abrirVenda(S.mes,b.dataset.id);break;
     case 'editarVendas':abrirFechados(S.mes);break;
     case 'salvarFechados':salvarFechados();break;
+    case 'editarAgend':abrirAgend(S.mes);break;
+    case 'salvarAgend':salvarAgend();break;
+    case 'agendAuto':salvarAgend(true);break;
     case 'delVenda':{
       const ym=ymAdd(p.inicio,S.mes),id=b.dataset.id,lv=(p.vendasLanc&&p.vendasLanc[ym])||[],v=lv.find(x=>x.id===id);if(!v)break;
       confirmar({titulo:'Apagar o lançamento?',html:'<p>'+int(v.qtd)+' × '+esc(brl(v.valor))+(v.desc?' · '+esc(v.desc):'')+' em '+esc(ymNome(ym))+'.</p><p>Não dá para desfazer.</p>',ok:'Apagar',perigo:true},async()=>{
@@ -2951,6 +3012,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.m!=null)renderMesPrev();
   if(t.dataset.v!=null)renderVendaPrev();
   if(t.dataset.fv!=null||t.dataset.fs!=null)renderFecPrev();
+  if(t.dataset.ag!=null)renderAgPrev();
 });
 document.addEventListener('submit',e=>{
   if(e.target.id!=='fReg')return;
