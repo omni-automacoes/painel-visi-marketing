@@ -142,8 +142,11 @@ function _formatarData(iso) {
 
 function _diasRestantes(iso) {
   if (!iso) return null;
-  const diff = new Date(iso) - new Date();
-  return Math.ceil(diff / 86400000); // ms → dias
+  const venc  = new Date(iso);
+  const hoje  = new Date();
+  const dVenc = new Date(venc.getFullYear(),  venc.getMonth(),  venc.getDate());
+  const dHoje = new Date(hoje.getFullYear(),  hoje.getMonth(),  hoje.getDate());
+  return Math.round((dVenc - dHoje) / 86400000); // dias do calendário, não blocos de 24 horas
 }
 
 function _formatarTempo(ms) {

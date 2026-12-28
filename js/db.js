@@ -755,6 +755,7 @@ export const Tarefas = {
         .select('tarefa_id, tarefa_titulo, tarefa_descricao, tarefa_vencimento, tarefa_status, tarefa_prioridade, negocio_id, criado_em, data_inicio, data_conclusao, tempo_acumulado_ms, vendedor_id, usuarios(user_nome)')
         .eq('vendedor_id', vendedorId)
         .order('tarefa_vencimento', { ascending: true })
+        .order('tarefa_id', { ascending: true }) // desempate: sem ele, tarefas se repetem ou somem entre os blocos
         .range(from, from + limit - 1);
       
       if (error) return { data: null, error };
@@ -779,6 +780,7 @@ export const Tarefas = {
         .from('tarefas')
         .select('tarefa_id, tarefa_titulo, tarefa_descricao, tarefa_vencimento, tarefa_status, tarefa_prioridade, negocio_id, criado_em, data_inicio, data_conclusao, tempo_acumulado_ms, vendedor_id, usuarios(user_nome)')
         .order('tarefa_vencimento', { ascending: true })
+        .order('tarefa_id', { ascending: true }) // desempate: sem ele, tarefas se repetem ou somem entre os blocos
         .range(from, from + limit - 1);
       
       if (error) return { data: null, error };
