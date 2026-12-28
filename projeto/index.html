@@ -229,6 +229,34 @@ svg text{font-family:var(--font)}
 .vl-l .x:hover{color:var(--bad);background:var(--card2)}
 .vl-o{font-size:12px;color:var(--muted);margin-top:6px}
 .vl .btn{margin-top:8px;padding:8px 14px;font-size:13px}
+.vl-l .ed{margin-left:auto;background:none;border:0;color:var(--muted);cursor:pointer;line-height:0;padding:4px 6px;border-radius:6px}
+.vl-l .ed svg{width:14px;height:14px}
+.vl-l .ed:hover{color:var(--text);background:var(--card2)}
+.vl-l .ed+.x{margin-left:0}
+/* quem fechou, segundo o Auditor */
+.vf{margin-top:10px}
+.vf-h{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13.5px;font-weight:700;color:var(--text2);padding-bottom:4px}
+.vf-h .lnk{display:inline-flex;flex:none;white-space:nowrap;align-items:center;gap:6px;color:var(--good)}
+.vf-h .lnk svg{width:14px;height:14px}
+.vf-l{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:2px 12px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line);font-size:14.5px;color:var(--text2)}
+.vf-l b{color:var(--text);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vf-l span{white-space:nowrap;font-variant-numeric:tabular-nums}
+.vf-l i{font-style:normal;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.vf-l small{grid-column:1/-1;font-size:12.5px;color:var(--muted)}
+.vf-l.fora b,.vf-l.fora span,.vf-l.fora i{text-decoration:line-through;color:var(--muted)}
+.vf-l.fora small{color:var(--warn)}
+/* janela Editar vendas */
+.ve{display:grid;grid-template-columns:minmax(0,1fr) 132px 150px;gap:8px 14px;align-items:end;padding:12px 0;border-top:1px solid var(--line)}
+.ve:first-child{border-top:0;padding-top:0}
+.ve-q{align-self:center;min-width:0}
+.ve-q b{display:block;font-size:14.5px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ve-q span{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+.ve.fora .ve-q b{text-decoration:line-through;color:var(--muted)}
+.ve.fora .ve-s{color:var(--warn)}
+.ve input:disabled{opacity:.45}
+.ve-t{margin-top:4px;padding:12px 14px;border-radius:14px;background:var(--card2);font-size:14px;color:var(--text2)}
+.ve-t b{color:var(--text)}
+@media (max-width:640px){.ve{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ve-q{grid-column:1/-1}}
 .aj-mes{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin-top:12px;padding:12px;border-radius:12px;background:var(--card2);box-shadow:inset 0 0 0 1px var(--line)}
 .aj-mes>span{font-size:12.5px;font-weight:700;color:var(--text2);flex-basis:100%}
 .aj-mes .lf{flex:1 1 160px}
@@ -900,14 +928,17 @@ function temDados(d){return !!d&&(num(d.fat)!=null||(d.f&&num(d.f[0])!=null)||!!
 /* faturamento do mês pelas vendas lançadas (leads), quando não há número do Dash nem digitado: o que já entra (ponto de partida +
    mensalidades dos clientes novos dos meses anteriores, como em Contratos e LTV) + as vendas lançadas no mês.
    Nunca soma com o Dash nem com o digitado; com o Dash sem leitura, o mês fica sem número. */
+/* valor das vendas do mês: o lançado à mão ou fechados × ticket (mensalidade) alvo, com o valor próprio de quem foi corrigido em Editar vendas */
+function difCorrigida(p,x){const T=ticketAlvo(p);return x&&x.fecVale&&T?x.fec.it.reduce((s,v)=>s+(!v.fora&&v.valor!=null?v.valor-T:0),0):0;}
+function valorVendas(p,x,f){const T=ticketAlvo(p);return x&&x.lanc?x.lanc.valor:f!=null&&T?f*T+difCorrigida(p,x):null;}
 function fatLancado(p,i){
   const d=dadosMes(p,i);
   if(ecom(p)||!d||!d.lanc||num(d.fat)!=null||(p.adAccount&&CTX.porta.estado==='erro'))return null;
-  const base=Math.max(0,num(p.baseline.fat)||0),rr=recorrenciaCfg(p),T=ticketAlvo(p);let ant=0;
+  const base=Math.max(0,num(p.baseline.fat)||0),rr=recorrenciaCfg(p);let ant=0;
   if(rr)for(let j=0;j<i;j++){
     const x=dadosMes(p,j);if(!x)continue;
     const f=x.f?num(x.f[p.funil.length-1]):null;
-    ant+=(x.lanc?x.lanc.valor:f!=null&&T?f*T:0)*ficaNoMes(rr,i-j);
+    ant+=(valorVendas(p,x,f)||0)*ficaNoMes(rr,i-j);
   }
   return {base,ant,ja:base+ant,novo:d.lanc.valor,total:base+ant+d.lanc.valor};
 }
@@ -916,16 +947,16 @@ function calc(p,i){
   const L=p.funil.length,f=p.funil.map((_,k)=>num(d.f&&d.f[k]));
   /* fv = fim do funil; vendas = pedidos/vendas do mês (no e-commerce com funil da Meta, os pedidos da loja) */
   const fv=f[L-1],fMeta=!!d.fMeta,vendas=fMeta&&num(d.vendas)!=null?num(d.vendas):fv;
-  const est=fatLancado(p,i),leads=f[0],fat=est?est.total:num(d.fat),inv=num(d.inv),frac=fracMes(p,i),E=ecom(p),lanc=E?null:d.lanc||null,T=ticketAlvo(p);
+  const est=fatLancado(p,i),leads=f[0],fat=est?est.total:num(d.fat),inv=num(d.inv),frac=fracMes(p,i),E=ecom(p),lanc=E?null:d.lanc||null;
   /* ROAS em leads: só o que veio da mídia = vendas lançadas no mês (quantidade × valor) ou, sem lançamento, fechados × ticket alvo; mídia até hoje */
-  const rm=E?null:lanc?lanc.valor:(fv!=null&&T?fv*T:null);
+  const rm=E?null:valorVendas(p,d,fv);
   /* faturamento automático do Dash: ritmo pelo último dia que o sistema mandou (ate_dia), não pelo dia de hoje */
   const ff=d.fatFrac!=null?d.fatFrac:frac;
   /* ROAS do mês em andamento: faturamento no ritmo do Dash (ate_dia) ÷ mídia no ritmo da Meta (até hoje) */
   return {inv,leads,vendas,fv,fMeta,fat,f,frac,parcial:frac<1,fatFrac:ff,fatParcial:ff<1,fatDia:d.fatDia||DIA,
     cpl:inv>0&&leads>0?inv/leads:null,ticket:est&&lanc.qtd>0?lanc.valor/lanc.qtd:vendas>0&&fat!=null?fat/vendas:null,
     convTotal:leads>0&&fv!=null?fv/leads:null,roas:E?(inv>0&&fat!=null?(fat/ff)/(inv/frac):null):(inv>0&&rm!=null?rm/inv:null),
-    rm,lanc,fatEst:est,cac:inv>0&&vendas>0?inv/vendas:null,
+    rm,lanc,fecAj:E?0:difCorrigida(p,d),fatEst:est,cac:inv>0&&vendas>0?inv/vendas:null,
     /* estimado pelas vendas lançadas: o que já entra conta inteiro; só as vendas seguem o ritmo dos dias */
     fatProj:est?est.ja+est.novo/frac:fat!=null?fat/ff:null};
 }
@@ -985,8 +1016,8 @@ function decompor(p,i,c){
     passos=steps.map(s=>({nome:s.de+' → '+s.para,ef:w*Math.log(s.real/s.alvo)}));
     midia=w*Math.log(Ln/nec.leadsMidia);comercial=passos.reduce((a,b)=>a+b.ef,0);
   }
-  /* com vendas lançadas, o valor real de cada uma contra o alvo do plano */
-  const tr=c.lanc&&c.lanc.qtd>0?c.lanc.valor/c.lanc.qtd:null,oferta=tr!=null?Fe*(tr/nec.ticket-1):0,Fr=Fe+oferta,base=R-Fr-nec.fora;
+  /* com vendas lançadas (ou com valor corrigido em Editar vendas), o valor real de cada uma contra o alvo do plano */
+  const tr=(c.lanc||c.fecAj)&&c.vendas>0&&c.rm!=null?c.rm/c.vendas:null,oferta=tr!=null?Fe*(tr/nec.ticket-1):0,Fr=Fe+oferta,base=R-Fr-nec.fora;
   return {R,M,gap:R-M,plano:pg,midia,comercial,oferta,tr,base,Fe,Fr,Ln,cv,passos,comBase:true,semBase:!!c.fatEst&&Math.abs(base)<0.5};
 }
 /* Auditor: resposta típica = 1ª resposta dos leads de campanha, percentil 70 (70% dos leads respondidos nesse tempo ou menos),
@@ -1162,6 +1193,11 @@ function proj(){return DB.projetos.find(p=>p.id===S.sel)||null;}
 const ymDeData=x=>String(x||'').slice(0,7);
 const dataDeYm=ym=>ym+'-01';
 function diasNoMes(ym){const[y,m]=ym.split('-').map(Number);return new Date(y,m,0).getDate();}
+/* telefone do WhatsApp: 5511987654321 → (11) 98765-4321; número de fora do Brasil fica como veio */
+function fmtTel(x){
+  const t=String(x||'').trim(),n=t.replace(/\D/g,''),b=/^55\d{10,11}$/.test(n)?n.slice(2):/^\d{10,11}$/.test(n)&&t[0]!=='+'?n:'';
+  return b?'('+b.slice(0,2)+') '+b.slice(2,-4)+'-'+b.slice(-4):t;
+}
 function ddmm(x){const t=String(x||'');return /^\d{4}-\d{2}-\d{2}/.test(t)?t.slice(8,10)+'/'+t.slice(5,7):t;}
 function hhmm(iso){const d=new Date(iso);return isNaN(d)?'':pad(d.getHours())+'h'+pad(d.getMinutes());}
 function quando(iso){
@@ -1192,7 +1228,7 @@ function deLinha(r){
       recPct:pc(r.recompra_pct),recVezes:num(r.recompra_vezes_ano),midiaPct:pc(r.vendas_midia_pct),recMeses:num(r.recorrencia_meses),cancAno:pc(r.cancelamento_ano),expPct:pc(r.midia_expansao_pct)},
     adAccount:r.ad_accounts_id||'',auditorCliente:r.auditor_cliente||'',
     faseInicio:['otim','expa'].includes(r.fase_inicio)?r.fase_inicio:null,baseOrigem:r.base_origem||'',
-    metaMes:{},invMes:{},vendasLanc:{},entregas:Object.assign({},r.entregas||{}),meses:{},atualizadoEm:r.atualizado_em,atualizadoPor:r.atualizado_por};
+    metaMes:{},invMes:{},vendasLanc:{},ajustes:{},entregas:Object.assign({},r.entregas||{}),meses:{},atualizadoEm:r.atualizado_em,atualizadoPor:r.atualizado_por};
 }
 function paraLinha(p){
   const n=v=>v==null||v===''||isNaN(+v)?null:+v,pos=v=>n(v)>0?n(v):null,ii=v=>n(v)!=null?Math.round(n(v)):null;
@@ -1243,13 +1279,14 @@ async function carregarTudo(){
 }
 /* linhas do projeto no banco (só leitura) e o projeto montado a partir delas */
 async function lerLinhas(row){
-  const [ms,an,vd]=await Promise.all([
+  const [ms,an,vd,aj]=await Promise.all([
     supabase.from('projeto_meses').select('*').eq('projeto_id',row.id).order('mes'),
     supabase.from('projeto_anotacoes').select('*').eq('projeto_id',row.id).order('criado_em'),
-    supabase.from('projeto_vendas').select('*').eq('projeto_id',row.id).order('criado_em')
+    supabase.from('projeto_vendas').select('*').eq('projeto_id',row.id).order('criado_em'),
+    supabase.from('projeto_vendas_ajustes').select('*').eq('projeto_id',row.id).order('contato')
   ]);
-  if(ms.error||an.error||vd.error)throw {tipo:'leitura',msg:(ms.error||an.error||vd.error).message};
-  return {row,ms:ms.data||[],an:an.data||[],vd:vd.data||[]};
+  const er=ms.error||an.error||vd.error||aj.error;if(er)throw {tipo:'leitura',msg:er.message};
+  return {row,ms:ms.data||[],an:an.data||[],vd:vd.data||[],aj:aj.data||[]};
 }
 function montarProjeto(r){
   const p=deLinha(r.row);
@@ -1260,6 +1297,7 @@ function montarProjeto(r){
     if(num(m.investimento_plano)!=null&&num(m.investimento_plano)>=0)p.invMes[ym]=num(m.investimento_plano);
   });
   r.vd.forEach(v=>{const ym=ymDeData(v.mes);mesDe(p,ym);(p.vendasLanc[ym]||(p.vendasLanc[ym]=[])).push(deVenda(v));});
+  r.aj.forEach(a=>{const ym=ymDeData(a.mes);(p.ajustes[ym]||(p.ajustes[ym]={}))[a.contato]=deAjuste(a);});
   r.an.forEach(a=>mesDe(p,ymDeData(a.mes)).reg.push(deAnotacao(a)));
   return p;
 }
@@ -1299,6 +1337,7 @@ async function atualizar(){
   finally{ATU.rodando=false;}
 }
 function deVenda(v){return {id:v.id,qtd:num(v.quantidade)||0,valor:num(v.valor_unit)||0,desc:v.descricao||'',autor:CTX.usuarios[v.criado_por]||'',em:v.criado_em};}
+function deAjuste(a){return {fora:!!a.nao_venda,valor:num(a.valor_unit),autor:CTX.usuarios[a.atualizado_por]||'',em:a.atualizado_em};}
 function deAnotacao(a){return {id:a.id,tipo:a.tipo,txt:a.texto,int:!!a.interno,autor:CTX.usuarios[a.criado_por]||'',em:a.criado_em};}
 async function lerFontes(p){await Promise.all([lerPorta(p),lerAuditor(p),lerMeta(p)]);montarMeses(p);}
 
@@ -1394,13 +1433,20 @@ function funilMeta(p,r){
   for(let k=1;k<L-1;k++){const nm=p.funil[k];f[k]=/carrinho|cart|sacola/i.test(nm)?r.carrinho:/checkout|finaliz|pagamento/i.test(nm)?r.checkout:null;}
   return f;
 }
-function funilAuto(p,a){
+/* quem fechou no mês, segundo o Auditor, com as correções de Editar vendas: "não foi venda" sai da conta; valor próprio troca o alvo */
+function fechadosAud(p,ym,r){
+  if(!r||ecom(p)||!Array.isArray(r.fechados_lista))return null;
+  const aj=(p.ajustes&&p.ajustes[ym])||{};
+  const it=r.fechados_lista.filter(x=>x&&x.id!=null).map(x=>{const a=aj[x.id]||{};return {id:String(x.id),nome:String(x.nome||'').trim(),tel:fmtTel(x.telefone),em:x.em||'',fora:!!a.fora,valor:a.valor!=null?a.valor:null,autor:a.autor||'',ajEm:a.em||''};});
+  return {it,qtd:it.filter(x=>!x.fora).length};
+}
+function funilAuto(p,a,fec){
   const L=p.funil.length,f=new Array(L).fill(null),r=a.aud;
   if(r){
     f[0]=num(r.leads_campanha);
     if(L>2&&/respond|atend/i.test(p.funil[1]))f[1]=num(r.respondidos);
     if(L>3&&/agend/i.test(p.funil[2]))f[2]=num(r.agendados);
-    f[L-1]=num(r.fechados);
+    f[L-1]=fec?fec.qtd:num(r.fechados);
   }
   if(ecom(p)&&a.meta)return funilMeta(p,a.meta); /* e-commerce com a conta na Meta: o funil é o da mídia; os pedidos da loja ficam à parte */
   if(a.vendas!=null)f[L-1]=a.vendas; /* vendas do Dash, quando vierem, valem sobre as fechadas no WhatsApp: é o mesmo dinheiro do faturamento */
@@ -1408,12 +1454,15 @@ function funilAuto(p,a){
 }
 function efetivar(p,ym){
   const d=mesDe(p,ym),m=d.man||(d.man={}),a=d.auto||(d.auto={});
-  const fa=funilAuto(p,a);d.fAuto=fa;
+  d.fec=fechadosAud(p,ym,a.aud);
+  const fa=funilAuto(p,a,d.fec),ult=p.funil.length-1;d.fAuto=fa;
   const f=p.funil.map((_,k)=>{const v=m.f&&m.f[k];return v!=null?v:fa[k];});
   /* vendas lançadas à mão no mês (leads): valem por cima dos fechados do Auditor e do digitado */
   const lv=!ecom(p)&&p.vendasLanc&&p.vendasLanc[ym];
   d.lanc=lv&&lv.length?{qtd:lv.reduce((a,v)=>a+v.qtd,0),valor:lv.reduce((a,v)=>a+v.qtd*v.valor,0),n:lv.length}:null;
-  if(d.lanc)f[f.length-1]=d.lanc.qtd;
+  if(d.lanc)f[ult]=d.lanc.qtd;
+  /* a lista do Auditor manda no número só sem venda lançada, sem fechados digitados e sem vendas do Dash */
+  d.fecVale=!!d.fec&&!d.lanc&&!(m.f&&m.f[ult]!=null)&&a.vendas==null;
   d.f=f.some(v=>v!=null)?f:null;
   const gm=a.meta&&a.meta.gasto!=null?a.meta.gasto:null;
   d.inv=m.inv!=null?m.inv:gm;
@@ -1475,7 +1524,7 @@ function novoProjeto(){
   const pr=presetPadrao('leads');
   return {id:null,tipo:'leads',cliente:CTX.cliente?CTX.cliente.cliente_nome||'':'',segmento:CTX.cliente?CTX.cliente.segmento||'':'',gestor:responsavel(),inicio:ymAdd(YM_HOJE,1),estendido:false,faseAtual:'diag',funil:pr.funil.slice(),
     baseline:{fat:null,vendas:null,leads:null,inv:null,ticket:null},meta:{fat:null,fat6:null,ticket:null,cpl:null,roas:null,tResp:15,conv:pr.conv.slice(),recPct:null,recVezes:null,midiaPct:null,recMeses:null,cancAno:null,expPct:EXP_SUG},modelo:'',
-    adAccount:'',auditorCliente:'',faseInicio:null,baseOrigem:'',metaMes:{},invMes:{},vendasLanc:{},entregas:{},meses:{}};
+    adAccount:'',auditorCliente:'',faseInicio:null,baseOrigem:'',metaMes:{},invMes:{},vendasLanc:{},ajustes:{},entregas:{},meses:{}};
 }
 
 /* =========================================================
@@ -1725,7 +1774,7 @@ function midiaHTML(p,i,c,nec){
      kc({ico:'target',t:'Custo por lead',v:brl2(c.cpl),s:p.meta.cpl?'Alvo: '+brl2(p.meta.cpl):'',sm:true,f:foot(kC,false)});
   return '<section class="kpis m'+(ecom(p)?' k4':'')+'">'+fatHTML(p,i,c)+kInv+meio+
     kc({ico:'trend',t:'ROAS',v:x1(c.roas),s:nec&&nec.roas?'Plano: '+x1(nec.roas)+(nec.fw&&nec.roasMeta!=null&&Math.abs(nec.roasMeta-nec.roas)>=0.05?(nec.roasMeta>0.005?' · a meta pede '+x1(nec.roasMeta):' · meta já coberta'):''):'',sm:true,
-      f:[foot(kR,true),ecom(p)||c.rm==null?'':c.lanc?'vendas lançadas ÷ mídia':'fechados × '+brl(ticketAlvo(p))+' ÷ mídia'].filter(Boolean).join(' · ')})+
+      f:[foot(kR,true),ecom(p)||c.rm==null?'':c.lanc?'vendas lançadas ÷ mídia':c.fecAj?'vendas do Auditor corrigidas ÷ mídia':'fechados × '+brl(ticketAlvo(p))+' ÷ mídia'].filter(Boolean).join(' · ')})+
   '</section>';
 }
 /* faturamento do mês em destaque, com selo acima / na / abaixo da meta */
@@ -1757,9 +1806,18 @@ function origemFat(p,i,c){
 /* vendas lançadas à mão no mês: lista, origem e botão (só em leads; na mensalidade fica em Contratos e LTV) */
 function vendasLancHTML(p,i,c){
   const ym=ymAdd(p.inicio,i),lv=(p.vendasLanc&&p.vendasLanc[ym])||[],R=recorrente(p),un=R?'/mês':'';
-  const it=lv.map(v=>'<div class="vl-l"><span><b>'+int(v.qtd)+' × '+brl(v.valor)+un+'</b>'+(v.desc?' · '+esc(v.desc):'')+'</span><button type="button" class="x so-gestor" data-act="delVenda" data-id="'+esc(v.id)+'" aria-label="Apagar lançamento" title="Apagar lançamento">×</button></div>').join('');
-  const fa=c&&!c.lanc&&c.fv!=null?'<div class="vl-o">Sem venda lançada: o número vem dos fechados do Auditor ('+int(c.fv)+').</div>':'';
-  return '<div class="vl'+(R?'':' dest')+'">'+it+(lv.length?'<div class="vl-o">Lançadas à mão: valem por cima dos fechados do Auditor'+(c&&c.fatEst?' e entram no faturamento do mês':'')+'.</div>':fa)+
+  const d=dadosMes(p,i)||{},ed=v=>'<button type="button" class="ed so-gestor" data-act="editVenda" data-id="'+esc(v.id)+'" aria-label="Editar lançamento" title="Editar lançamento">'+ic('edit')+'</button>';
+  const it=lv.map(v=>'<div class="vl-l"><span><b>'+int(v.qtd)+' × '+brl(v.valor)+un+'</b>'+(v.desc?' · '+esc(v.desc):'')+'</span>'+ed(v)+'<button type="button" class="x so-gestor" data-act="delVenda" data-id="'+esc(v.id)+'" aria-label="Apagar lançamento" title="Apagar lançamento">×</button></div>').join('');
+  const dig=!!(d.man&&d.man.f&&d.man.f[p.funil.length-1]!=null),nF=d.fec?d.fec.it.length:0,nA=num(d.auto&&d.auto.aud&&d.auto.aud.fechados)||0;
+  const fa=c&&!c.lanc&&c.fv!=null?'<div class="vl-o">'+(dig?'Número digitado em Editar números ('+int(c.fv)+').':d.auto&&d.auto.vendas!=null?'Número de vendas do Dash ('+int(c.fv)+').'
+    :'Sem venda lançada: o número vem dos fechados do Auditor ('+int(c.fv)+').'+(d.fecVale&&d.fec.qtd<nF?'<span class="so-gestor"> O Auditor contou '+int(nF)+'; '+int(nF-d.fec.qtd)+(nF-d.fec.qtd>1?' foram corrigidas':' foi corrigida')+' aqui.</span>':''))+'</div>':'';
+  /* nome e telefone são dados pessoais: somem no modo apresentação */
+  const MAX=8,quem=nF?'<div class="vf so-gestor"><div class="vf-h">Quem fechou, segundo o Auditor<button type="button" class="lnk" data-act="editarVendas">'+ic('edit')+'Editar vendas</button></div>'+
+    d.fec.it.slice(0,MAX).map(x=>'<div class="vf-l'+(x.fora?' fora':'')+'"><b>'+esc(x.nome||'Sem nome')+'</b><span>'+esc(x.tel||'sem telefone')+'</span><i>'+esc(ddmm(x.em))+'</i>'+
+      (x.fora?'<small>Não foi venda'+(x.autor?' · corrigido por '+esc(x.autor):'')+'</small>':x.valor!=null?'<small>'+brl(x.valor)+un+'</small>':'')+'</div>').join('')+
+    (nF>MAX?'<div class="vl-o">E mais '+int(nF-MAX)+' em Editar vendas.</div>':'')+'</div>'
+    :!d.fec&&nA>0&&!ecom(p)?'<div class="vl-o so-gestor">Os nomes de quem fechou chegam na próxima leitura do Auditor (7h ou 19h).</div>':'';
+  return '<div class="vl'+(R?'':' dest')+'">'+it+(lv.length?'<div class="vl-o">Lançadas à mão: valem por cima dos fechados do Auditor'+(c&&c.fatEst?' e entram no faturamento do mês':'')+'.</div>':fa)+quem+
     '<button type="button" class="btn ghost so-gestor" data-act="lancarVenda">+ Lançar venda</button></div>';
 }
 function funilHTML(p,c,i){
@@ -1862,14 +1920,14 @@ function ltvHTML(p,i,c){
   const head='<div class="sec-h"><h2>Contratos e LTV</h2><span class="aux">À parte do faturamento do mês: o que os clientes novos devem pagar até o fim do contrato</span></div>';
   if(!rr||!T)return head+'<section class="card empty"><h3>'+(rr?'Falta a mensalidade':'Faltam os meses de contrato')+'</h3><p>Informe a mensalidade e os meses de contrato em Projeto e meta para ver quanto cada cliente novo vale no contrato.</p></section>';
   const ltv=T*rr.fica,nM=c.vendas,sf=c.parcial?' até hoje':'',nec=!E&&metaPlanejada(p,i)?plano(p,i):null,s=midiaFrac(p);
-  /* com vendas lançadas, a mensalidade é a lançada; sem elas, a mensalidade alvo */
-  const mens=cj=>cj.lanc?cj.lanc.valor:cj.vendas*T;
+  /* com vendas lançadas, a mensalidade é a lançada; sem elas, a mensalidade alvo (ou a corrigida em Editar vendas) */
+  const mens=cj=>cj.rm!=null?cj.rm:cj.vendas*T;
   let tot=0,ativos=0,inv=0,totV=0,ativosV=0;
   for(let j=0;j<=i;j++){const cj=calc(p,j);if(!cj||cj.vendas==null)continue;const fm=ficaNoMes(rr,i-j);tot+=cj.vendas;ativos+=cj.vendas*fm;totV+=mens(cj)*rr.fica;ativosV+=mens(cj)*fm;if(cj.inv!=null)inv+=cj.inv;}
   const kv=(a,b)=>'<div class="lt-kv"><span>'+a+'</span><b>'+b+'</b></div>';
   const c1='<div class="card pane'+(E?'':' venda')+'"><div class="pane-h"><span class="sq ac">'+ic('users')+'</span>Clientes novos em '+ymNome(ym)+sf+'</div>'+
     '<div class="lt-v">'+(nM!=null?int(nM):'—')+'</div><div class="lt-s">'+(nec?'Plano'+sf+': '+int(nec.vendas*c.frac):'clientes novos no mês')+'</div>'+
-    (nM!=null?kv('Mensalidades que eles somam',brl(c.lanc?c.lanc.valor:nM*T)+' por mês')+kv('Valor no contrato (LTV)',brl((c.lanc?c.lanc.valor:nM*T)*rr.fica)):'')+
+    (nM!=null?kv('Mensalidades que eles somam',brl(mens(c))+' por mês')+kv('Valor no contrato (LTV)',brl(mens(c)*rr.fica)):'')+
     (E?'':vendasLancHTML(p,i,c))+'</div>';
   const c2='<div class="card pane"><div class="pane-h"><span class="sq ac">'+ic('trend')+'</span>Desde o mês 1</div>'+
     '<div class="lt-v">'+brlC(totV)+'</div><div class="lt-s">valor no contrato dos '+int(tot)+' clientes novos</div>'+
@@ -1980,7 +2038,7 @@ function faseHTML(p){
    Diálogo: projeto e meta
    ========================================================= */
 const dlg=$('#dlg'),dConf=$('#dlgConf');
-let CFG=null,CFG_NOVO=false,MES_I=null,CONF_FN=null,PLANO_LINHA=0;
+let CFG=null,CFG_NOVO=false,MES_I=null,VENDA_ID=null,CONF_FN=null,PLANO_LINHA=0;
 function getPath(o,path){return path.split('.').reduce((a,k)=>a==null?a:a[k],o);}
 function setPath(o,path,v){const ks=path.split('.');let a=o;for(let j=0;j<ks.length-1;j++)a=a[ks[j]];a[ks[ks.length-1]]=v;}
 function abrirConfig(novo,linha){
@@ -2287,7 +2345,7 @@ function renderMesPrev(){
     [VOC(p).conv,leads>0&&vendas!=null?pct(vendas/leads):'—'],
     recorrente(p)?null:['Ticket',ped>0&&m.fat!=null?brl(m.fat/ped):'—'],
     ecom(p)?['ROAS',m.inv>0&&m.fat!=null?x1((m.fat/ff)/(m.inv/fr)):'—']
-      :(()=>{const lc=mesDe(p,ymAdd(p.inicio,MES_I)).lanc,T=ticketAlvo(p),rm=lc?lc.valor:(vendas!=null&&T?vendas*T:null);return ['ROAS da mídia',m.inv>0&&rm!=null?x1(rm/m.inv):'—'];})(),
+      :(()=>{const dm=mesDe(p,ymAdd(p.inicio,MES_I)),lc=dm.lanc,T=ticketAlvo(p),rm=lc?lc.valor:(vendas!=null&&T?vendas*T+(dm.fecVale&&dm.fec.qtd===vendas?difCorrigida(p,dm):0):null);return ['ROAS da mídia',m.inv>0&&rm!=null?x1(rm/m.inv):'—'];})(),
     [fr<1?'Ritmo × meta':'Da meta',m.meta>0?(()=>{if(m.fat!=null)return pct(m.fat/ff/m.meta,0);
       const d=mesDe(p,ymAdd(p.inicio,MES_I)),e=d.man&&d.man.fat!=null?null:fatLancado(p,MES_I);return e?pct((e.ja+e.novo/fr)/m.meta,0):'—';})():'—']];
   box.innerHTML=it.filter(Boolean).map(x=>'<div><div class="k">'+x[0]+'</div><div class="v">'+x[1]+'</div></div>').join('');
@@ -2295,18 +2353,20 @@ function renderMesPrev(){
 /* =========================================================
    Diálogo: lançar venda (leads) — vendas da mídia fechadas no mês, com quantidade e valor
    ========================================================= */
-function abrirVenda(i){
-  const p=proj(),ym=ymAdd(p.inicio,i),R=recorrente(p),T=ticketAlvo(p);
+function abrirVenda(i,id){
+  const p=proj(),ym=ymAdd(p.inicio,i),R=recorrente(p),T=ticketAlvo(p),v=id?((p.vendasLanc&&p.vendasLanc[ym])||[]).find(x=>x.id===id):null;
+  if(id&&!v)return;
+  VENDA_ID=v?v.id:null;
   MES_I=i;dlg.className='sm';
   dlg.innerHTML='<form class="dlg" id="fVenda" autocomplete="off" onsubmit="return false">'+
-    '<div class="dlg-h"><div><h2>Lançar venda</h2><p>'+ymLongo(ym)+' · vendas que vieram da mídia</p></div><button type="button" class="x" data-act="fechar" aria-label="Fechar">×</button></div>'+
+    '<div class="dlg-h"><div><h2>'+(v?'Editar venda lançada':'Lançar venda')+'</h2><p>'+ymLongo(ym)+' · vendas que vieram da mídia</p></div><button type="button" class="x" data-act="fechar" aria-label="Fechar">×</button></div>'+
     '<div class="dlg-b"><div class="mgrid">'+
-      '<label class="lf" for="vQtd">Quantidade de '+(R?'clientes':'vendas')+'<input id="vQtd" type="text" inputmode="numeric" data-v="qtd" value="1"></label>'+
-      '<label class="lf" for="vVal">'+(R?'Mensalidade de cada (R$)':'Valor de cada venda (R$)')+'<input id="vVal" type="text" inputmode="decimal" data-v="val" value="'+(T?fmtIn(T):'')+'"></label></div>'+
-      '<label class="lf" for="vDesc" style="margin-top:12px">Descrição (opcional)<input id="vDesc" type="text" maxlength="200" data-v="desc" placeholder="'+(R?'ex.: 4 alunos, turma de inglês':'ex.: 2 contratos do plano anual')+'"></label>'+
+      '<label class="lf" for="vQtd">Quantidade de '+(R?'clientes':'vendas')+'<input id="vQtd" type="text" inputmode="numeric" data-v="qtd" value="'+(v?fmtIn(v.qtd):1)+'"></label>'+
+      '<label class="lf" for="vVal">'+(R?'Mensalidade de cada (R$)':'Valor de cada venda (R$)')+'<input id="vVal" type="text" inputmode="decimal" data-v="val" value="'+(v?fmtIn(v.valor):T?fmtIn(T):'')+'"></label></div>'+
+      '<label class="lf" for="vDesc" style="margin-top:12px">Descrição (opcional)<input id="vDesc" type="text" maxlength="200" data-v="desc" value="'+(v?esc(v.desc):'')+'" placeholder="'+(R?'ex.: 4 alunos, turma de inglês':'ex.: 2 contratos do plano anual')+'"></label>'+
       '<div class="hint" id="vPrev"></div>'+
       '<div class="hint">Vale como <b>'+esc(p.funil[p.funil.length-1])+'</b> do mês e entra no ROAS da mídia, por cima dos fechados do Auditor. '+fatDaVendaTxt(p,ym)+'</div>'+
-    '</div><div class="dlg-f"><span class="grow"></span><button type="button" class="btn ghost" data-act="fechar">Cancelar</button><button type="button" class="btn" data-act="salvarVenda">Lançar</button></div></form>';
+    '</div><div class="dlg-f"><span class="grow"></span><button type="button" class="btn ghost" data-act="fechar">Cancelar</button><button type="button" class="btn" data-act="salvarVenda">'+(v?'Salvar':'Lançar')+'</button></div></form>';
   renderVendaPrev();dlg.showModal();$('#vQtd').focus();$('#vQtd').select();
 }
 function fatDaVendaTxt(p,ym){
@@ -2329,12 +2389,59 @@ async function salvarVenda(){
   if(!(v.valor!=null&&v.valor>=0)){toast('Informe o valor de cada venda.');$('#vVal').focus();return;}
   const btn=dlg.querySelector('[data-act="salvarVenda"]');if(btn){if(btn.disabled)return;btn.disabled=true;}
   try{
-    const {data,error}=await supabase.from('projeto_vendas').insert({projeto_id:p.id,mes:dataDeYm(ym),quantidade:v.qtd,valor_unit:v.valor,descricao:v.desc||null}).select('*').single();
+    const id=VENDA_ID,cp={quantidade:v.qtd,valor_unit:v.valor,descricao:v.desc||null},tb=supabase.from('projeto_vendas');
+    const {data,error}=await (id?tb.update(cp).eq('id',id):tb.insert(Object.assign({projeto_id:p.id,mes:dataDeYm(ym)},cp))).select('*').single();
     if(error)throw error;
-    mesDe(p,ym);(p.vendasLanc[ym]||(p.vendasLanc[ym]=[])).push(deVenda(data));
+    mesDe(p,ym);const lv=p.vendasLanc[ym]||(p.vendasLanc[ym]=[]),k=lv.findIndex(x=>x.id===data.id);
+    if(k>=0)lv[k]=deVenda(data);else lv.push(deVenda(data));
     efetivar(p,ym);dlg.close();render();
     const fe=fatLancado(p,MES_I);
-    toast(int(v.qtd)+(v.qtd>1?' vendas lançadas':' venda lançada')+' em '+ymNome(ym)+'.'+(fe?' Faturamento do mês: '+brl(fe.total)+'.':''));
+    toast((id?'Lançamento atualizado em ':int(v.qtd)+(v.qtd>1?' vendas lançadas':' venda lançada')+' em ')+ymNome(ym)+'.'+(fe?' Faturamento do mês: '+brl(fe.total)+'.':''));
+  }catch(e){falhou(e);}
+  finally{if(btn)btn.disabled=false;}
+}
+/* =========================================================
+   Diálogo: editar as vendas que o Auditor contou. A correção fica no painel; o Auditor e o Radar não mudam.
+   ========================================================= */
+function abrirFechados(i){
+  const p=proj(),ym=ymAdd(p.inicio,i),d=mesDe(p,ym),R=recorrente(p),T=ticketAlvo(p);if(!d.fec||!d.fec.it.length)return;
+  const dig=!!(d.man&&d.man.f&&d.man.f[p.funil.length-1]!=null);
+  const av=d.lanc?'Este mês tem venda lançada à mão: vale o que foi lançado, e não esta lista.':dig?'Os fechados deste mês foram digitados em Editar números: vale o digitado, e não esta lista.':d.auto.vendas!=null?'As vendas deste mês vêm do Dash: vale o número do Dash, e não esta lista.':'';
+  MES_I=i;dlg.className='sm';
+  dlg.innerHTML='<form class="dlg" id="fFec" autocomplete="off" onsubmit="return false">'+
+    '<div class="dlg-h"><div><h2>Editar vendas do Auditor</h2><p>'+ymLongo(ym)+' · tire o que foi contado por engano ou acerte o valor</p></div><button type="button" class="x" data-act="fechar" aria-label="Fechar">×</button></div>'+
+    '<div class="dlg-b">'+(av?'<div class="ve-t" style="margin:0 0 14px">'+av+'</div>':'')+'<div>'+d.fec.it.map((x,k)=>{const nm=x.nome||'Sem nome';
+      return '<div class="ve'+(x.fora?' fora':'')+'" data-fec="'+k+'"><div class="ve-q"><b title="'+esc(nm)+'">'+esc(nm)+'</b><span>'+esc(x.tel||'sem telefone')+' · fechou em '+esc(ddmm(x.em))+'</span></div>'+
+        '<label class="lf" for="fe'+k+'">'+(R?'Mensalidade (R$)':'Valor (R$)')+'<input id="fe'+k+'" type="text" inputmode="decimal" data-fv="'+k+'" value="'+(x.valor!=null?fmtIn(x.valor):T?fmtIn(T):'')+'"'+(x.fora||!T?' disabled':'')+'></label>'+
+        '<label class="lf ve-s" for="fs'+k+'">Situação<select id="fs'+k+'" data-fs="'+k+'"><option value="1"'+(x.fora?'':' selected')+'>Foi venda</option><option value="0"'+(x.fora?' selected':'')+'>Não foi venda</option></select></label></div>';}).join('')+'</div>'+
+      '<div class="ve-t" id="fecPrev"></div>'+
+      '<div class="hint">A correção vale só aqui no projeto. O Auditor e o Radar continuam com o número deles.</div>'+
+    '</div><div class="dlg-f"><span class="grow"></span><button type="button" class="btn ghost" data-act="fechar">Cancelar</button><button type="button" class="btn" data-act="salvarFechados">Salvar</button></div></form>';
+  renderFecPrev();dlg.showModal();$('#fs0').focus();
+}
+/* o que está na janela; valor igual ao alvo (ou vazio) segue o alvo do projeto */
+function lerFechados(){
+  const p=proj(),d=mesDe(p,ymAdd(p.inicio,MES_I)),T=ticketAlvo(p);
+  return d.fec.it.map((x,k)=>{const s=dlg.querySelector('[data-fs="'+k+'"]'),e=dlg.querySelector('[data-fv="'+k+'"]'),fora=!!s&&s.value==='0',txt=e?e.value.trim():'',v=numBR(txt);
+    return {x,k,fora,ruim:!fora&&!!T&&txt!==''&&!(v!=null&&v>=0),valor:!T?x.valor:v==null||Math.abs(v-T)<0.005?null:v};});
+}
+function renderFecPrev(){
+  const box=$('#fecPrev');if(!box)return;const p=proj(),T=ticketAlvo(p),l=lerFechados(),fica=l.filter(o=>!o.fora),n=fica.length;
+  l.forEach(o=>{const el=dlg.querySelector('[data-fec="'+o.k+'"]'),e=dlg.querySelector('[data-fv="'+o.k+'"]');if(el)el.classList.toggle('fora',o.fora);if(e)e.disabled=o.fora||!T;});
+  box.innerHTML='O Auditor contou <b>'+int(l.length)+'</b>. '+(!n?'Não fica nenhuma venda':(n===1?'Fica':'Ficam')+' <b>'+int(n)+(n===1?' venda':' vendas')+'</b>')+(n&&T?': <b>'+brl(fica.reduce((s,o)=>s+(o.valor!=null?o.valor:T),0))+(recorrente(p)?' por mês':'')+'</b>':'')+'.';
+}
+async function salvarFechados(){
+  const p=proj(),ym=ymAdd(p.inicio,MES_I),l=lerFechados(),r=l.find(o=>o.ruim);
+  if(r){toast('Confira o valor de '+(r.x.nome||'quem está sem nome')+'.');$('#fe'+r.k).focus();return;}
+  const mud=l.filter(o=>o.fora!==o.x.fora||o.valor!==o.x.valor);
+  if(!mud.length){dlg.close();toast('Nada mudou.');return;}
+  const btn=dlg.querySelector('[data-act="salvarFechados"]');if(btn){if(btn.disabled)return;btn.disabled=true;}
+  try{
+    const {data,error}=await supabase.from('projeto_vendas_ajustes').upsert(mud.map(o=>({projeto_id:p.id,mes:dataDeYm(ym),contato:o.x.id,nao_venda:o.fora,valor_unit:o.valor})),{onConflict:'projeto_id,mes,contato'}).select('*');
+    if(error)throw error;
+    const aj=p.ajustes[ym]||(p.ajustes[ym]={});(data||[]).forEach(a=>{aj[a.contato]=deAjuste(a);});
+    efetivar(p,ym);dlg.close();render();
+    const n=mesDe(p,ym).fec.qtd;toast('Vendas de '+ymNome(ym)+' corrigidas: '+int(n)+' do Auditor.');
   }catch(e){falhou(e);}
   finally{if(btn)btn.disabled=false;}
 }
@@ -2430,6 +2537,9 @@ document.addEventListener('click',e=>{
     case 'ajLimpar':{const ym=b.dataset.ym;if(CFG){delete CFG.metaMes[ym];if(CFG.invMes)delete CFG.invMes[ym];renderCfgPrev();}break;}
     case 'lancarVenda':abrirVenda(S.mes);break;
     case 'salvarVenda':salvarVenda();break;
+    case 'editVenda':abrirVenda(S.mes,b.dataset.id);break;
+    case 'editarVendas':abrirFechados(S.mes);break;
+    case 'salvarFechados':salvarFechados();break;
     case 'delVenda':{
       const ym=ymAdd(p.inicio,S.mes),id=b.dataset.id,lv=(p.vendasLanc&&p.vendasLanc[ym])||[],v=lv.find(x=>x.id===id);if(!v)break;
       confirmar({titulo:'Apagar o lançamento?',html:'<p>'+int(v.qtd)+' × '+esc(brl(v.valor))+(v.desc?' · '+esc(v.desc):'')+' em '+esc(ymNome(ym))+'.</p><p>Não dá para desfazer.</p>',ok:'Apagar',perigo:true},async()=>{
@@ -2521,6 +2631,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.pr!=null){const el=document.getElementById('ex_'+t.dataset.pr);if(el)el.textContent=exemploParam(proj(),t.dataset.pr,num(t.value));return;}
   if(t.dataset.m!=null)renderMesPrev();
   if(t.dataset.v!=null)renderVendaPrev();
+  if(t.dataset.fv!=null||t.dataset.fs!=null)renderFecPrev();
 });
 document.addEventListener('submit',e=>{
   if(e.target.id!=='fReg')return;
