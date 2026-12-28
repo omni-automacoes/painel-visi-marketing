@@ -571,6 +571,9 @@ legend{padding:0 6px;font-weight:700;font-size:13.5px}
 .cfg-tab td small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap}
 .cfg-tab tr.grp th{text-align:center;color:var(--text2);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:4px 10px 6px;border-bottom:0}
 .cfg-tab tr.grp th[colspan]{box-shadow:inset 0 -2px 0 var(--line2)}
+.rec-op{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+.rec-op button{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+.rec-op button:hover,.rec-op button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 .pl-res{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:12px;padding:12px 16px;border-radius:14px;background:var(--card2);font-size:14px;line-height:1.55;color:var(--text2)}
 .pl-res p{margin:0;flex:1 1 320px}
 .pl-res b:not([class]){color:var(--text)}
@@ -1000,8 +1003,19 @@ function liberacao(p){
 }
 /* plano do mês: meta = o que já entra (ponto de partida) + recompra dos clientes novos dos meses anteriores + vendas novas.
    Só as vendas novas que vêm da mídia passam pelo funil e pedem leads e mídia; o resto (indicação, orgânico, loja) não pede mídia. */
-function recompraCfg(p){if(!p||p.modelo!=='recompra')return null;const pc=num(p.meta.recPct),n=num(p.meta.recVezes);return pc>0&&n>1?{pct:Math.min(pc,100)/100,n:Math.min(n,52)}:null;}
-/* quem volta compra a cada 12/N meses depois da 1ª compra (N = compras no ano, contando a 1ª): 3 por ano → volta 4 e 8 meses depois */
+const REC_VEZES=2; /* e-commerce: compras por ano de quem volta quando o campo fica em branco */
+function recompraCfg(p){if(!p||p.modelo!=='recompra')return null;const pc=num(p.meta.recPct),v=num(p.meta.recVezes),n=v==null&&ecom(p)?REC_VEZES:v;return pc>0&&n>1?{pct:Math.min(pc,100)/100,n:Math.min(n,52)}:null;}
+/* e-commerce: a 2ª compra se espalha pelo ano e se concentra no começo. Fração de cada mês depois da 1ª compra, ajustada a um estudo com
+   374.731 compradores de 30 lojas (CustomerLabs, 12/2026): 5,4% voltam em 30 dias, 8,0% em 60, 9,8% em 90 e 12,9% em 180; do 7º ao 12º mês é
+   estimativa nossa. As mesmas lojas dão as referências de recompra em 1 ano: 10% (quarto mais fraco), 15% (a do meio) e 20% (quarto mais forte). */
+const REC_CURVA=[.35,.17,.12,.08,.06,.05,.04,.03,.03,.03,.02,.02],REC_REF=[[10,'cautelosa'],[15,'loja típica'],[20,'loja forte']],REC_PADRAO=15;
+/* compras a mais por cliente que volta, em cada um dos 12 meses seguintes: a 2ª pela curva e as demais conforme os clientes já voltaram; a soma é N − 1 */
+function voltasLoja(n){
+  const ac=[0];REC_CURVA.forEach((v,k)=>ac.push(ac[k]+v));
+  const tot=ac.slice(0,12).reduce((a,v)=>a+v,0);
+  return REC_CURVA.map((v,k)=>Math.min(1,n-1)*v+Math.max(0,n-2)*ac[k]/tot);
+}
+/* leads: quem volta compra a cada 12/N meses depois da 1ª compra (N = compras no ano, contando a 1ª): 3 por ano → volta 4 e 8 meses depois */
 function voltasNoMes(n,d){let k=0;for(let m=1;m<n-1e-9;m++)if(Math.round(m*12/n)===d)k++;return k;}
 function voltasNoAno(n){let k=0;for(let m=1;m<n-1e-9;m++)k++;return k;}
 /* mensalidade (escola, academia, clube): o cliente novo paga todo mês enquanto fica. Cancelamento ao ano vira chance de seguir mês a mês;
@@ -1025,12 +1039,12 @@ function planoSerie(p){
   /* leads: com investimento e CPL alvo, o plano parte da mídia: leads = investimento ÷ CPL alvo, e os leads de hoje não entram na conta.
      Sem investimento, a tela calcula a mídia que a meta pede. No e-commerce é igual, com o ROAS alvo no lugar do CPL: o que passa da
      mídia que o cliente já gasta hoje (se já anuncia) traz pedidos novos. */
-  const out=[],novos=[];
+  const out=[],novos=[],vl=rc&&E?voltasLoja(rc.n):null;
   for(let i=0;i<MESES_PROJ;i++){
     const M=metaPlanejada(p,i),invI=invPlano(p,i),fw=(E?rA:cpl)>0&&invI!=null;
     if(!M||!T){out.push(null);novos.push(0);continue;}
     let rec=0;
-    if(rc)for(let j=0;j<i;j++){const v=voltasNoMes(rc.n,i-j);if(v)rec+=novos[j]*rc.pct*v*T;}
+    if(rc)for(let j=0;j<i;j++){const v=vl?vl[i-j-1]||0:voltasNoMes(rc.n,i-j);if(v)rec+=novos[j]*rc.pct*v*T;}
     /* mensalidade: os clientes novos dos meses anteriores seguem pagando, menos quem cancelou */
     if(rr)for(let j=0;j<i;j++)rec+=novos[j]*T*ficaNoMes(rr,i-j);
     const falta=Math.max(0,M-B-rec);
@@ -2353,8 +2367,8 @@ function montarCfg(){
         '<label class="lf" for="cFase">Fase atual<select id="cFase" data-f="faseAtual">'+FASES.map(f=>'<option value="'+f.key+'">'+f.nome+'</option>').join('')+'</select></label>'+'</div><div class="hint" id="cfgFase"></div></fieldset>'+
       '<fieldset><legend>Ponto de partida</legend><div class="rw">'+fld('cBf','Faturamento por mês (R$)','baseline.fat','number','min="0"')+fld('cBv',E?'Pedidos por mês':'Vendas por mês','baseline.vendas','number','min="0"')+fld('cBt','Ticket médio atual (R$)','baseline.ticket','number','min="0" placeholder="em branco se não souber"')+(E?fld('cBi','Mídia que já investe hoje (R$)','baseline.inv','number','min="0" placeholder="só se já anuncia"'):fld('cBl','Leads por mês','baseline.leads','number','min="0"'))+'</div><div class="hint" id="cfgBase"></div></fieldset>'+
       '<fieldset><legend>Como o cliente recebe</legend><div class="rw"><label class="lf" for="cMod">Receita dos clientes novos<select id="cMod" data-f="modelo"><option value="">Venda única</option><option value="recompra">Recompra (o cliente volta a comprar)</option><option value="recorrente">Mensalidade (escola, academia, clube)</option></select></label></div>'+
-        '<div class="rw" data-mod="recompra">'+fld('cRp','Clientes novos que voltam a comprar (%)','meta.recPct','number','min="0" max="100" step="1" placeholder="0"')+
-        fld('cRv','Compras por ano de quem volta, contando a 1ª','meta.recVezes','number','min="1" max="52" step="1" placeholder="1"')+'</div>'+
+        '<div class="rw" data-mod="recompra">'+fld('cRp','Clientes novos que voltam a comprar'+(E?' em 1 ano':'')+' (%)','meta.recPct','number','min="0" max="100" step="1" placeholder="0"')+
+        fld('cRv','Compras por ano de quem volta, contando a 1ª','meta.recVezes','number','min="1" max="52" step="1" placeholder="'+(E?REC_VEZES:1)+'"')+'</div>'+
         '<div class="rw" data-mod="recorrente">'+fld('cRm','Meses de contrato','meta.recMeses','number','min="1" max="120" step="1" placeholder="24"')+
         fld('cRc','Cancelamento ao ano (%)','meta.cancAno','number','min="0" max="99" placeholder="0"')+'</div>'+
         '<div class="rw">'+fld('cVm',(E?'Pedidos novos':'Vendas novas')+' que vêm da mídia (%)','meta.midiaPct','number','min="1" max="100" step="1" placeholder="100"')+'</div>'+
@@ -2386,6 +2400,8 @@ function trocarTipo(v){
   /* o investimento digitado acompanha a troca; a mídia que o cliente já gasta hoje só existe no e-commerce */
   if(tipo==='ecommerce'){CFG.meta.inv=CFG.baseline.inv;CFG.baseline.inv=CFG._midiaHoje!=null?CFG._midiaHoje:null;}
   else{CFG._midiaHoje=CFG.baseline.inv;CFG.baseline.inv=CFG.meta.inv;CFG.meta.inv=null;}
+  if(CFG_NOVO&&tipo==='ecommerce'&&!CFG.modelo&&CFG.meta.recPct==null){CFG.modelo='recompra';CFG.meta.recPct=REC_PADRAO;CFG._recAuto=true;}
+  else if(tipo==='leads'&&CFG._recAuto){if(CFG.modelo==='recompra'&&CFG.meta.recPct===REC_PADRAO&&CFG.meta.recVezes==null){CFG.modelo='';CFG.meta.recPct=null;}CFG._recAuto=false;}
   const pr=presetPadrao(tipo);CFG.funil=pr.funil.slice();CFG.meta.conv=pr.conv.slice();
   montarCfg();$('#cTipo').focus();
 }
@@ -2399,6 +2415,16 @@ function renderFunilEditor(){
   });
   if(L<6)h+='<div style="margin-top:10px"><button type="button" class="lnk" data-act="addEtapa">+ adicionar etapa antes de '+esc(CFG.funil[L-1])+'</button></div>';
   $('#cfgFunil').innerHTML=h;
+}
+/* e-commerce: explica a recompra e oferece uma estimativa para quando o cliente não sabe o número */
+function recDica(p,rc,B){
+  const pc=num(p.meta.recPct),v=num(p.meta.recVezes),a=rc?rc.n-1:0;
+  return (rc?'De cada 100 clientes novos, <b>'+dec(rc.pct*100,Math.abs(rc.pct*100-Math.round(rc.pct*100))>0.04?1:0)+'</b> voltam em 1 ano, com <b>'+dec(a,a%1?1:0)+(a>1?' compras':' compra')+' a mais</b> cada. A 2ª compra costuma vir nos primeiros meses, então a recompra já entra a partir do mês 2. '
+      :pc>0&&v!=null?'<span style="color:var(--warn)">Com 1 compra por ano não há recompra.</span> Informe 2 ou mais, ou deixe em branco para contar 2. '
+      :'<span style="color:var(--warn)">Sem recompra no plano.</span> Informe quantos clientes novos voltam a comprar ou use uma estimativa. ')+
+    (B>0?'A recompra dos clientes antigos já está nos '+brlC(B)+' que entram. ':'')+
+    '<span class="rec-op"><span>Não sabe o número? Use uma estimativa:</span>'+REC_REF.map(r=>'<button type="button" data-act="usarRec" data-v="'+r[0]+'" aria-pressed="'+(pc===r[0])+'">'+r[0]+'% · '+r[1]+'</button>').join('')+'</span>'+
+    'Para achar o número real: clientes que compraram 2 vezes ou mais no último ano ÷ todos os que compraram no ano. ';
 }
 function fmtIntervalo(n){const m=12/n;if(m<1)return Math.round(365/n)+' dias';const r=Math.round(m*10)/10;return r===1?'mês':dec(r,r%1?1:0)+' meses';}
 function renderCfgPrev(){
@@ -2414,7 +2440,7 @@ function renderCfgPrev(){
   /* com investimento (leads), todas as vendas novas do plano vêm da mídia: o campo de vendas da mídia some */
   const FW=invBase(p)>0&&num(E?p.meta.roas:p.meta.cpl)>0,vmEl=dlg.querySelector('#cVm');
   if(vmEl&&vmEl.closest('.rw'))vmEl.closest('.rw').hidden=FW;
-  if(rh)rh.innerHTML=(R?recTxt:p.modelo!=='recompra'?'':rc?'<b>'+pct(rc.pct,0)+'</b> dos clientes novos compram de novo a cada <b>'+fmtIntervalo(rc.n)+'</b> ('+dec(rc.n,rc.n%1?1:0)+' compras no ano, contando a 1ª). A recompra entra na meta dos meses seguintes e diminui as vendas novas pedidas. '
+  if(rh)rh.innerHTML=(R?recTxt:p.modelo!=='recompra'?'':E?recDica(p,rc,B):rc?'<b>'+pct(rc.pct,0)+'</b> dos clientes novos compram de novo a cada <b>'+fmtIntervalo(rc.n)+'</b> ('+dec(rc.n,rc.n%1?1:0)+' compras no ano, contando a 1ª). A recompra entra na meta dos meses seguintes e diminui as vendas novas pedidas. '
       :num(p.meta.recPct)>0?'Informe quantas vezes por ano quem volta compra (2 ou mais) para a recompra entrar no plano. '
       :'Sem recompra no plano. Com a parte que volta e as compras por ano, a recompra dos clientes novos entra na meta dos meses seguintes. ')+
     (FW?'':s<1?'Das vendas novas, <b>'+pct(s,0)+'</b> vêm da mídia; o resto (indicação, orgânico, loja) não pede mídia.':'Vazio em vendas da mídia vale 100%.');
@@ -2429,14 +2455,14 @@ function renderCfgPrev(){
   const S=planoSerie(p),n=nMeses(p),nec=S[2];
   if(!nec)return vazio(R?'Falta a mensalidade.':'Falta o ticket médio.');
   const cresc=B>0?p.meta.fat/B-1:null,max=Math.max(1e-9,...nec.etapas),cac=nec.cac,T=nec.ticket;
-  const r1=cac?T/cac:null,r12=cac?T*(1+(rc?rc.pct*voltasNoAno(rc.n):0))/cac:null;
+  const r1=cac?T/cac:null,r12=cac?T*(1+(rc?rc.pct*(E?rc.n-1:voltasNoAno(rc.n)):0))/cac:null;
   let h='<h3>Os números que buscaremos no mês 3</h3><div class="pv-big">'+brlC(p.meta.fat)+'</div>'+
     '<div class="pv-sub">'+ymLongo(ymAdd(ini,2))+(cresc!=null?' · '+(cresc>=0?'+':'')+pct(cresc,0):'')+(p.estendido?' · mês 6: '+brlC(meta6(p)):'')+'</div>';
   if(!E||nec.fw){
     /* já entra (com as mensalidades acumuladas) + vendas novas da mídia = projeção, comparada com a meta */
     const je=jaEntra(p,nec),g=nec.proj-nec.fat,kv=(a,b)=>'<div class="pv-kv"><span>'+a+'</span><span>'+b+'</span></div>';
     h+=kv('Já entra'+(R&&nec.rec>0.5?'<small>'+brlC(nec.base)+' de hoje + '+brlC(nec.rec)+' dos clientes novos dos meses 1 e 2</small>':''),brlC(je))+
-      (rc?kv('Recompra',nec.rec>0.5?brlC(nec.rec):'começa no mês '+(1+Math.max(1,Math.round(12/rc.n)))):'')+
+      (rc?kv('Recompra',nec.rec>0.5?brlC(nec.rec):E?'a partir do mês 2':'começa no mês '+(1+Math.max(1,Math.round(12/rc.n)))):'')+
       kv(E?'Pedidos novos da mídia':'Vendas novas',int(nec.novos)+' · '+brlC(nec.novas))+
       (nec.fw?kv('Projeção do mês<small class="'+(g<-0.5?'neg-t':'pos-t')+'">'+(Math.abs(g)<0.5?'na meta':g>0?brlC(g)+' acima da meta':'faltam '+brlC(-g)+' para a meta')+'</small>',brlC(nec.proj))
         :s<1?kv('Vindas da mídia',int(nec.vendasMidia)+' · '+brlC(nec.novasMidia)):'')+
@@ -2450,7 +2476,7 @@ function renderCfgPrev(){
       :kv('ROAS do plano<small>só o que vem da mídia: '+brlC(nec.novasMidia)+' ÷ '+brlC(nec.inv||0)+(nec.fw&&nec.roasMeta!=null?' · a meta pede '+(nec.roasMeta>0.005?x1(nec.roasMeta):'0x, já coberta'):'')+'</small>',nec.roas?x1(nec.roas):'—'));
   } else h+=
     '<div class="pv-kv"><span>Já entra</span><span>'+brlC(nec.base)+'</span></div>'+
-    (rc||rr?'<div class="pv-kv"><span>'+recNome(p)+'</span><span>'+(nec.rec>0.5?brlC(nec.rec):rc?'começa no mês '+(1+Math.max(1,Math.round(12/rc.n))):'a partir do mês 2')+'</span></div>':'')+
+    (rc||rr?'<div class="pv-kv"><span>'+recNome(p)+'</span><span>'+(nec.rec>0.5?brlC(nec.rec):rc&&!E?'começa no mês '+(1+Math.max(1,Math.round(12/rc.n))):'a partir do mês 2')+'</span></div>':'')+
     '<div class="pv-kv"><span>'+(E?'Pedidos novos':'Vendas novas')+'</span><span>'+int(nec.novos)+' · '+brlC(nec.novas)+'</span></div>'+
     (s<1?'<div class="pv-kv"><span>'+(E?'Vindos':'Vindas')+' da mídia</span><span>'+int(nec.vendasMidia)+' · '+brlC(nec.novasMidia)+'</span></div>':'')+
     '<div class="pv-sec">'+(E?V.funil:'Funil das vendas novas da mídia')+'</div>'+
@@ -2496,13 +2522,14 @@ function renderCfgPrev(){
       (E?'':'<td>'+int(x.leads)+'<small>'+(x.inv!=null&&x.cpl?'a '+brl2(x.cpl)+' cada':'')+'</small></td>')+
       '<td>'+(x.novas>0.5?brlC(x.novas)+'<small>'+int(x.novos)+' '+un+' de '+brl(x.ticket)+(!x.fw&&s<1?' · '+pct(s,0)+' da mídia':'')+(x.roasMid?'<br>'+(E?brl(x.invNova)+' × ROAS '+roasTxt(p.meta.roas):'ROAS '+x1(x.roasMid)):'')+'</small>':'—<small>'+(E&&x.fw?'sem mídia a mais':'meta já coberta')+'</small>')+'</td>'+
       '<td>'+brlC(je)+(R&&x.rec>0.5?'<small>'+brlC(x.base)+' + '+brlC(x.rec)+'<br>de clientes novos</small>':'')+'</td>'+
-      (rc?'<td>'+(x.rec>0.5?brlC(x.rec):'—')+'</td>':'')+
+      (rc?'<td>'+(x.rec>0.5?brlC(x.rec)+(E?'<small>'+int(x.rec/x.ticket)+(Math.round(x.rec/x.ticket)===1?' pedido':' pedidos')+' de<br>quem voltou</small>':''):'—'+(E&&i===0?'<small>a partir do mês 2</small>':''))+'</td>':'')+
       '<td><b>'+brlC(tot)+'</b>'+(E?'<small>'+int(x.vendas)+' pedidos<br>'+int(x.leads)+' visitas</small>':'')+'</td>'+
       '<td>'+brlC(x.fat)+(p.metaMes&&p.metaMes[ymAdd(ini,i)]>0?'<small>ajustada</small>':'')+'</td><td>'+res+'</td></tr>';
   }
   const notas=[],sob=S.slice(0,n).findIndex(x=>x&&x.sobra>0.5);
   if(sob>=0)notas.push('No mês '+(sob+1)+', o que já entra e '+(R?'as mensalidades':'a recompra')+' já cobrem a meta: o plano não pede vendas novas.');
-  if(rc){const pr=S.slice(0,n).findIndex(x=>x&&x.rec>0.5);if(pr<0)notas.push('A 1ª recompra dos clientes do mês 1 cai no mês '+(1+Math.max(1,Math.round(12/rc.n)))+', depois do período '+(p.estendido?'do projeto':'de 3 meses')+'.');}
+  if(E&&!rc)notas.push('A recompra não está no plano: preencha em "Como o cliente recebe".');
+  if(rc&&!E){const pr=S.slice(0,n).findIndex(x=>x&&x.rec>0.5);if(pr<0)notas.push('A 1ª recompra dos clientes do mês 1 cai no mês '+(1+Math.max(1,Math.round(12/rc.n)))+', depois do período '+(p.estendido?'do projeto':'de 3 meses')+'.');}
   const ymL=ymAdd(ini,li),aM=p.metaMes&&p.metaMes[ymL]>0?p.metaMes[ymL]:null,aI=p.invMes&&p.invMes[ymL]!=null?p.invMes[ymL]:null,mAuto=metaAuto(p,li),bI0=invAuto(p,li),ajI=!E||PJ||invBase(p)>0||aI!=null;
   const aj='<div class="aj-mes"><span>Ajustar o mês '+(li+1)+' ('+ymCurto(ymL)+'): vazio segue o projeto</span>'+
     '<label class="lf">Meta do mês (R$)<input type="text" inputmode="decimal" data-aj="meta" data-ym="'+ymL+'" value="'+(aM!=null?fmtIn(aM):'')+'" placeholder="'+(mAuto!=null?fmtIn(Math.round(mAuto)):'')+'"></label>'+
@@ -2537,7 +2564,7 @@ function planoResumo(p,S,n){
   /* meses seguidos com a mesma mídia viram um trecho só: "R$ 3.900 do mês 3 ao 6" */
   X.forEach(x=>{const u=gr[gr.length-1];if(u&&Math.abs(u.v-x.inv)<0.5)u.b=x.i+1;else gr.push({v:x.inv,a:x.i+1,b:x.i+1});});
   const midia=gr.length===1?brl(gr[0].v)+' de mídia por mês':lst(gr.map((q,k)=>brl(q.v)+(k?'':' de mídia')+(q.a===q.b?' no mês '+q.a:q.b===q.a+1?' nos meses '+q.a+' e '+q.b:' do mês '+q.a+' ao '+q.b)));
-  return '<div class="pl-res"><p>'+(falta.length?'Com '+midia+', <b class="neg-t">faltam</b> '+lst(falta.map(x=>'<b>'+brlC(x.fat-x.proj)+'</b> no mês '+(x.i+1)))+' para a meta.':'<b class="pos-t">O plano bate a meta em todos os meses</b>, com '+midia+'.')+'</p>'+
+  return '<div class="pl-res"><p>'+(falta.length?'Com '+midia+', <b class="neg-t">faltam</b> '+lst(falta.map(x=>'<b>'+brlC(x.fat-x.proj)+'</b> no mês '+(x.i+1)))+' para a meta.'+(gr.length===1&&X.length>1?' Com a mesma mídia, '+(E?'os pedidos novos':'as vendas novas')+' se repetem todo mês'+(X.some(x=>x.rec>0.5)?' e só '+(recorrente(p)?'as mensalidades crescem':'a recompra cresce'):'')+'.':''):'<b class="pos-t">O plano bate a meta em todos os meses</b>, com '+midia+'.')+'</p>'+
     (mexe||aj?'<div>'+(mexe?'<button type="button" class="btn ghost" data-act="midiaMeta">Calcular a mídia para bater a meta</button>':'')+(aj?'<button type="button" class="lnk" data-act="midiaFixa">Desfazer ajustes de mídia</button>':'')+'</div>':'')+'</div>';
 }
 /* e-commerce: o que o investimento digitado traz de pedidos novos por mês */
@@ -2951,6 +2978,7 @@ document.addEventListener('click',e=>{
     case 'next':irMes(S.mes+1);break;
     case 'lancar':abrirMes(S.mes);break;
     case 'ajustarPlano':abrirConfig(false,S.mes);break;
+    case 'usarRec':if(CFG){CFG.meta.recPct=+b.dataset.v;$('#cRp').value=fmtIn(CFG.meta.recPct);renderCfgPrev();const q=dlg.querySelector('[data-act="usarRec"][data-v="'+CFG.meta.recPct+'"]');if(q)q.focus();}break;
     case 'usarExp':if(CFG){CFG.meta.expPct=EXP_SUG;$('#cMx').value=fmtIn(EXP_SUG);renderCfgPrev();$('#cMx').focus();}break;
     case 'ajLimpar':{const ym=b.dataset.ym;if(CFG){delete CFG.metaMes[ym];if(CFG.invMes)delete CFG.invMes[ym];renderCfgPrev();}break;}
     case 'lancarVenda':abrirVenda(S.mes);break;
