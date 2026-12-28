@@ -370,6 +370,49 @@ svg text{font-family:var(--font)}
 .ap-g li::before{content:"";position:absolute;left:2px;top:.58em;width:6px;height:6px;border-radius:2px;background:var(--sc)}
 .ap-n{font-size:12.5px;color:var(--muted);margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .aud-vz{font-size:13.5px;color:var(--muted)}
+.ap-n{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
+.ap-g li .virar,.ap-g li .virou{display:block;margin-top:3px;font-size:12.5px}
+/* para o cliente: só a contagem, em três quadros iguais */
+.ap-r{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.ap-r .tq{min-height:0}
+/* sugestão que pode virar ação */
+/* sem número para comparar: a mensagem fica no meio do quadro */
+.dif-vz{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;font-size:15px;color:var(--text2);padding:10px 0 20px}
+.dif-vz p{max-width:400px}
+.pane:has(.dif-vz){display:flex;flex-direction:column}
+.virou{font-size:13px;font-weight:600;color:var(--good)}
+.call-b{margin-top:auto;padding-top:12px}
+/* ações da semana */
+.acs{margin-top:20px;padding:22px 24px}
+.acs-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.acs-h h2{font-size:18px;font-weight:800;letter-spacing:-.015em}
+.acs-h .cnt{font-size:12.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:8px;padding:3px 10px}
+.ac-u{list-style:none;margin:14px 0 0;padding:0}
+.ac-l{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(120px,190px) 150px 34px;gap:4px 16px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.ac-l>input{accent-color:var(--accent);width:20px;height:20px;margin:0;cursor:pointer}
+.ac-l>input:disabled{cursor:default}
+.ac-t{min-width:0;overflow-wrap:anywhere}
+.ac-t label{font-size:15px;font-weight:600;line-height:1.4;color:var(--text);cursor:pointer}
+.ac-t small{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;font-size:12.5px;color:var(--muted);margin-top:2px}
+.ac-t small span{display:inline-flex;align-items:center;gap:5px}
+.ac-t small svg{width:12px;height:12px}
+.ac-r{font-size:14px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-p{justify-self:start;font-size:13px;font-weight:700;white-space:nowrap;padding:4px 11px;border-radius:999px;color:var(--sc);background:color-mix(in srgb,var(--sc) 15%,transparent)}
+.ac-p.s-neutro{color:var(--text2);background:var(--card2)}
+.ac-e{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:10px;background:none;color:var(--muted);cursor:pointer}
+.ac-e:hover{color:var(--text);background:var(--card2)}
+.ac-e svg{width:15px;height:15px}
+.ac-l.feita label{color:var(--muted);text-decoration:line-through;font-weight:500}
+.ac-l.feita .ac-r{color:var(--muted)}
+.ac-vz{font-size:14px;color:var(--muted);margin-top:12px}
+.ac-f{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
+.ac-sug{list-style:none;margin:12px 0 0;padding:4px 18px;border-radius:16px;background:var(--card2)}
+.ac-sug li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 20px;align-items:center;padding:12px 0;font-size:14px;color:var(--text2)}
+.ac-sug li+li{border-top:1px solid var(--line2)}
+.ac-sug b{font-size:12px;font-weight:700;color:var(--sc);margin-right:8px}
+.lf textarea{width:100%;min-height:92px;resize:vertical;font-size:14px;line-height:1.5}
+.ac-er{font-size:13px;color:var(--bad);margin-top:10px}
+.ac-er:empty{display:none}
 .empty{padding:34px 24px;text-align:center}
 .empty h3{font-size:18px;font-weight:800}
 .empty p{color:var(--muted);font-size:13.5px;margin:6px auto 18px;max-width:520px}
@@ -680,6 +723,15 @@ body:not(.embed) #btnTela{display:none}
   .composer{flex-wrap:wrap}
   .composer input[type=text]{flex-basis:100%;order:-1}
   .composer .btn{margin-left:auto}
+  .acs{padding:20px}
+  .acs-h .btn{width:100%;justify-content:center}
+  .ac-l{grid-template-columns:22px minmax(0,1fr) auto 34px;align-items:start}
+  .ac-t{grid-column:2/4;grid-row:1}
+  .ac-l>input{grid-row:1;margin-top:1px}
+  .ac-e{grid-column:4;grid-row:1}
+  .ac-r{grid-column:2;grid-row:2;align-self:center}
+  .ac-p{grid-column:3/5;grid-row:2;justify-self:end}
+  .ac-sug li{grid-template-columns:minmax(0,1fr)}
 }
 /* dentro do card do cliente (520 a 640 px de largura): números em duas colunas */
 @media (min-width:520px) and (max-width:640px){.kpis,.kpis.m{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -1167,6 +1219,16 @@ function criterios(p){
     itConv(E?p.funil[0]+' → '+p.funil[1]:'Atendimento ('+p.funil[0]+' → '+p.funil[1]+')',first?first.real:null,convAlvo(p,0),P.x_atend),
     itFat(P.x_fat),ent]};
 }
+/* quantas vendas a mais o mês teria se o gargalo estivesse na meta. As etapas seguintes entram com a conversão real só quando ela é confiável:
+   com poucos casos na etapa, ou com mais vendas do que gente na etapa (venda de lead de mês anterior), vale a conversão alvo delas */
+const MIN_CASOS=10;
+function vendasNaMeta(p,c,g){
+  const L=p.funil.length,b=c.f[g.b];if(c.fv==null||!(c.f[g.a]>0))return {extra:null,sobra:false};
+  let dep=1;for(let k=g.b;k<L-1;k++)dep*=convAlvo(p,k);
+  const sobra=g.b<L-1&&c.fv>b;
+  if(g.b<L-1&&!sobra&&b>=MIN_CASOS)dep=c.fv/b;
+  return {extra:(c.f[g.a]*g.alvo*dep-c.fv)/c.frac,sobra};
+}
 /* leitura do mês: frases curtas, com a ação separada */
 function orientacoes(p,i){
   const out=[],ih=idxHoje(p),n=nMeses(p),fi=faseIdxDoMes(p,i),ym=ymAdd(p.inicio,i),E=ecom(p),V=VOC(p);
@@ -1181,9 +1243,10 @@ function orientacoes(p,i){
     const g=gargalo(etapas(p,c));
     if(g){
       comercialRuim=true;
-      const tk=(recorrente(p)?null:c.ticket)||ticketAlvo(p)||0,extra=(c.fv*(g.alvo/g.real)-c.fv)/c.frac;
+      const tk=(recorrente(p)?null:c.ticket)||ticketAlvo(p)||0,{extra,sobra}=vendasNaMeta(p,c,g),tem=extra!=null&&extra>=0.5;
       add(g.ratio<0.7?'critico':'atencao',V.area,'Gargalo em '+g.de+' → '+g.para,
-        pct(g.real)+' contra meta de '+pct(g.alvo)+'. Na meta, seriam +'+int(extra)+' '+V.vendasMin+(tk?' (≈ '+brlC(extra*tk)+')':'')+'.',(E?ACAO_ETAPA_E:ACAO_ETAPA)[g.pos]);
+        pct(g.real)+' contra meta de '+pct(g.alvo)+'.'+(tem?(Math.round(extra)===1?' Na meta, seria +1 '+V.vendasMin.slice(0,-1):' Na meta, seriam +'+int(extra)+' '+V.vendasMin)+(tk?' (≈ '+brlC(extra*tk)+')':'')+'.':'')+
+          (tem&&sobra?' Há mais '+p.funil[p.funil.length-1].toLowerCase()+' ('+int(c.fv)+') que '+g.para.toLowerCase()+' ('+int(c.f[g.b])+'), então a conta usa a conversão alvo das etapas seguintes.':''),(E?ACAO_ETAPA_E:ACAO_ETAPA)[g.pos]);
     }
     if(nec&&E){
       /* e-commerce: a mídia é lida pelo ROAS; sessões só entram quando lançadas */
@@ -1256,8 +1319,8 @@ function situacao(p){
 const CLIENTE_ID=(()=>{const v=new URLSearchParams(location.search).get('cliente');return /^\d{1,15}$/.test(v||'')?v:null;})();
 const EMBED=window.self!==window.top;
 let DB={projetos:[],parametros:null};
-const S={sel:null,mes:null,apresentacao:false};
-const CTX={cliente:null,usuarios:{},contas:[],auditorNomes:[],porta:{estado:'off',rows:[]},auditor:{estado:'off',rows:[]},userId:null};
+const S={sel:null,mes:null,apresentacao:false,audTodos:false,acSug:false,acAnt:false};
+const CTX={cliente:null,usuarios:{},contas:[],auditorNomes:[],porta:{estado:'off',rows:[]},auditor:{estado:'off',rows:[]},dashIA:{estado:'off',it:[]},equipe:[],userId:null};
 function rid(){return Math.random().toString(36).slice(2,9);}
 function proj(){return DB.projetos.find(p=>p.id===S.sel)||null;}
 const ymDeData=x=>String(x||'').slice(0,7);
@@ -1298,7 +1361,7 @@ function deLinha(r){
       recPct:pc(r.recompra_pct),recVezes:num(r.recompra_vezes_ano),midiaPct:pc(r.vendas_midia_pct),recMeses:num(r.recorrencia_meses),cancAno:pc(r.cancelamento_ano),expPct:pc(r.midia_expansao_pct)},
     adAccount:r.ad_accounts_id||'',auditorCliente:r.auditor_cliente||'',
     faseInicio:['otim','expa'].includes(r.fase_inicio)?r.fase_inicio:null,baseOrigem:r.base_origem||'',
-    metaMes:{},invMes:{},vendasLanc:{},ajustes:{},entregas:Object.assign({},r.entregas||{}),meses:{},atualizadoEm:r.atualizado_em,atualizadoPor:r.atualizado_por};
+    metaMes:{},invMes:{},vendasLanc:{},ajustes:{},acoes:[],entregas:Object.assign({},r.entregas||{}),meses:{},atualizadoEm:r.atualizado_em,atualizadoPor:r.atualizado_por};
 }
 function paraLinha(p){
   const n=v=>v==null||v===''||isNaN(+v)?null:+v,pos=v=>n(v)>0?n(v):null,ii=v=>n(v)!=null?Math.round(n(v)):null;
@@ -1330,7 +1393,7 @@ async function carregarTudo(){
     supabase.from('clientes').select('cliente_id,cliente_nome,segmento,user_id').eq('cliente_id',CLIENTE_ID).maybeSingle(),
     supabase.from('projeto_projetos').select('*').eq('cliente_id',CLIENTE_ID).maybeSingle(),
     supabase.from('projeto_parametros').select('chave,valor'),
-    supabase.from('usuarios').select('user_id,user_nome'),
+    supabase.from('usuarios').select('user_id,user_nome,user_status'),
     supabase.from('dashboard_ad_accounts').select('ad_accounts_id,account_name,fb_ad_account_id').order('account_name'),
     supabase.from('projeto_auditor_mes').select('auditor_cliente').limit(5000)
   ]);
@@ -1338,6 +1401,7 @@ async function carregarTudo(){
   if(!cli.data)throw {tipo:'cliente'};
   CTX.cliente=cli.data;
   CTX.usuarios=Object.fromEntries((us.data||[]).map(u=>[u.user_id,u.user_nome||'']));
+  CTX.equipe=[...new Set((us.data||[]).filter(u=>!u.user_status||u.user_status==='Ativo').map(u=>String(u.user_nome||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   CTX.contas=contas.data||[];
   CTX.auditorNomes=[...new Set((audN.data||[]).map(r=>r.auditor_cliente).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   DB.parametros=Object.fromEntries((par.data||[]).map(r=>[r.chave,+r.valor]));
@@ -1349,14 +1413,16 @@ async function carregarTudo(){
 }
 /* linhas do projeto no banco (só leitura) e o projeto montado a partir delas */
 async function lerLinhas(row){
-  const [ms,an,vd,aj]=await Promise.all([
+  const [ms,an,vd,aj,ac]=await Promise.all([
     supabase.from('projeto_meses').select('*').eq('projeto_id',row.id).order('mes'),
     supabase.from('projeto_anotacoes').select('*').eq('projeto_id',row.id).order('criado_em'),
     supabase.from('projeto_vendas').select('*').eq('projeto_id',row.id).order('criado_em'),
-    supabase.from('projeto_vendas_ajustes').select('*').eq('projeto_id',row.id).order('contato')
+    supabase.from('projeto_vendas_ajustes').select('*').eq('projeto_id',row.id).order('contato'),
+    supabase.from('projeto_acoes').select('*').eq('projeto_id',row.id).order('criado_em')
   ]);
   const er=ms.error||an.error||vd.error||aj.error;if(er)throw {tipo:'leitura',msg:er.message};
-  return {row,ms:ms.data||[],an:an.data||[],vd:vd.data||[],aj:aj.data||[]};
+  /* as ações não derrubam a tela: se só elas falharem, o resto abre e o card avisa */
+  return {row,ms:ms.data||[],an:an.data||[],vd:vd.data||[],aj:aj.data||[],ac:ac.error?null:ac.data||[]};
 }
 function montarProjeto(r){
   const p=deLinha(r.row);
@@ -1369,6 +1435,8 @@ function montarProjeto(r){
   r.vd.forEach(v=>{const ym=ymDeData(v.mes);mesDe(p,ym);(p.vendasLanc[ym]||(p.vendasLanc[ym]=[])).push(deVenda(v));});
   r.aj.forEach(a=>{const ym=ymDeData(a.mes);(p.ajustes[ym]||(p.ajustes[ym]={}))[a.contato]=deAjuste(a);});
   r.an.forEach(a=>mesDe(p,ymDeData(a.mes)).reg.push(deAnotacao(a)));
+  const ant=proj();
+  p.acoes=r.ac?r.ac.map(deAcao):ant&&ant.id===p.id?ant.acoes||[]:[];p.acoesErro=!r.ac;
   return p;
 }
 /* atualização sozinha: o que a equipe lança (vendas, números, anotações, meta e fase) é relido a cada 20 segundos e quando a aba volta
@@ -1409,7 +1477,20 @@ async function atualizar(){
 function deVenda(v){return {id:v.id,qtd:num(v.quantidade)||0,valor:num(v.valor_unit)||0,desc:v.descricao||'',autor:CTX.usuarios[v.criado_por]||'',em:v.criado_em};}
 function deAjuste(a){return {fora:!!a.nao_venda,valor:num(a.valor_unit),autor:CTX.usuarios[a.atualizado_por]||'',em:a.atualizado_em};}
 function deAnotacao(a){return {id:a.id,tipo:a.tipo,txt:a.texto,int:!!a.interno,autor:CTX.usuarios[a.criado_por]||'',em:a.criado_em};}
-async function lerFontes(p){await Promise.all([lerPorta(p),lerAuditor(p),lerMeta(p)]);montarMeses(p);}
+function deAcao(a){return {id:a.id,txt:a.texto||'',resp:a.responsavel||'',prazo:String(a.prazo||'').slice(0,10),origem:a.origem||'manual',ref:a.origem_ref||'',int:!!a.interno,feita:a.feita_em||null,feitaPor:CTX.usuarios[a.feita_por]||'',autor:CTX.usuarios[a.criado_por]||'',em:a.criado_em};}
+async function lerFontes(p){await Promise.all([lerPorta(p),lerAuditor(p),lerMeta(p),lerDashIA(p)]);montarMeses(p);}
+/* sugestões em aberto da última análise da IA do Dash (só leitura). Se falhar, a tela segue sem elas */
+async function lerDashIA(p){
+  if(!p.adAccount){CTX.dashIA={estado:'off',it:[]};return;}
+  try{
+    const f=await supabase.from('dashboard_feedback_ia').select('id,criado_em').eq('ad_accounts_id',p.adAccount).eq('status','pronto').order('criado_em',{ascending:false}).limit(1);
+    if(f.error)throw f.error;
+    const fb=(f.data||[])[0];if(!fb){CTX.dashIA={estado:'vazio',it:[]};return;}
+    const a=await supabase.from('dashboard_feedback_acoes').select('id,ordem,texto,prioridade,feita_em').eq('feedback_id',fb.id).order('ordem');
+    if(a.error)throw a.error;
+    CTX.dashIA={estado:'ok',em:fb.criado_em,it:(a.data||[]).filter(x=>!x.feita_em&&String(x.texto||'').trim()).map(x=>({id:x.id,txt:String(x.texto).trim(),pr:x.prioridade||''}))};
+  }catch(e){CTX.dashIA={estado:'erro',it:[]};}
+}
 
 /* faturamento: porta só de leitura do Dash. Se a leitura falhar, usa a última lida, com aviso; nunca zero. */
 const PORTA_CACHE='visi.projeto.porta.';
@@ -1555,7 +1636,7 @@ function efetivar(p,ym){
       temP1?(w&&num(w.primeira_p70_seg)!=null?num(w.primeira_p70_seg)/60:null):(w&&num(w.respostas)>0?num(w.tempo_soma_seg)/num(w.respostas)/60:null)]).filter(x=>x[1]!=null);
     if(r&&Array.isArray(r.feedback)&&r.feedback.length){
       const fb=r.feedback.slice().sort((x,y)=>String(y&&y.semana).localeCompare(String(x&&x.semana)))[0]||{};
-      aud.fb={sem:ddmm(fb.semana),n:num(fb.analisadas)||0,obj:lista(fb.objecoes_nao_tratadas),gar:lista(fb.gargalos),sug:lista(fb.sugestoes)};
+      aud.fb={sem:ddmm(fb.semana),ref:String(fb.semana||''),n:num(fb.analisadas)||0,obj:lista(fb.objecoes_nao_tratadas),gar:lista(fb.gargalos),sug:lista(fb.sugestoes)};
     }
     d.aud=aud;
   } else delete d.aud;
@@ -1594,7 +1675,7 @@ function novoProjeto(){
   const pr=presetPadrao('leads');
   return {id:null,tipo:'leads',cliente:CTX.cliente?CTX.cliente.cliente_nome||'':'',segmento:CTX.cliente?CTX.cliente.segmento||'':'',gestor:responsavel(),inicio:ymAdd(YM_HOJE,1),estendido:false,faseAtual:'diag',funil:pr.funil.slice(),
     baseline:{fat:null,vendas:null,leads:null,inv:null,ticket:null},meta:{fat:null,fat6:null,ticket:null,cpl:null,roas:null,tResp:15,conv:pr.conv.slice(),recPct:null,recVezes:null,midiaPct:null,recMeses:null,cancAno:null,expPct:EXP_SUG},modelo:'',
-    adAccount:'',auditorCliente:'',faseInicio:null,baseOrigem:'',metaMes:{},invMes:{},vendasLanc:{},ajustes:{},entregas:{},meses:{}};
+    adAccount:'',auditorCliente:'',faseInicio:null,baseOrigem:'',metaMes:{},invMes:{},vendasLanc:{},ajustes:{},acoes:[],entregas:{},meses:{}};
 }
 
 /* =========================================================
@@ -1608,7 +1689,8 @@ function render(){
   const n=nMeses(p);
   if(S.mes==null||S.mes<0||S.mes>=n)S.mes=mesFoco(p);
   const tr=document.getElementById('trail'),keep=tr?tr.scrollLeft:null;
-  app.innerHTML=kpisHTML(p)+trilhaHTML(p)+mesHTML(p,S.mes)+faseHTML(p);
+  SUG={};
+  app.innerHTML=kpisHTML(p)+acoesHTML(p)+trilhaHTML(p)+mesHTML(p,S.mes)+faseHTML(p);
   ajustarTrilha(keep);
   desenharGrafico();
   ajustarAltura();
@@ -1624,13 +1706,21 @@ function renderTopo(){
   $('#h6').setAttribute('aria-pressed',String(!!(p&&p.estendido)));
   $('#h3').disabled=$('#h6').disabled=!p;
 }
+/* a leitura do Dash pode dar certo e não trazer faturamento: diz desde quando, em vez de mostrar verde.
+   Nos 3 primeiros dias do mês, o mês anterior ainda vale; mês fora da janela lida não é avaliado */
+function dashSemFat(p){
+  if(ymDiff(ymAdd(p.inicio,-3),YM_HOJE)<0||ymDiff(p.inicio,YM_HOJE)>=MESES_PROJ)return '';
+  const ms=(CTX.porta.rows||[]).filter(r=>num(r.faturamento)!=null).map(r=>String(r.mes||'').slice(0,7)).filter(ym=>ym<=YM_HOJE).sort(),ult=ms[ms.length-1];
+  if(!ult)return 'Dash ligado, mas sem faturamento lançado';
+  return ult===YM_HOJE||(DIA<=3&&ult===ymAdd(YM_HOJE,-1))?'':'Dash sem faturamento de '+ymNome(YM_HOJE)+' (o último é de '+ymNome(ult)+')';
+}
 function renderFontes(p){
   const box=$('#fontes');if(!box)return;
   if(!p){box.innerHTML='';return;}
   const it=[],dot=k=>'<span class="dot s-'+k+'"></span>';
   const P=CTX.porta,A=CTX.auditor;
   if(!p.adAccount)it.push(dot('neutro')+'Dash: não ligado');
-  else if(P.estado==='ok')it.push(dot('ok')+'Faturamento do Dash lido '+quando(P.lidoEm));
+  else if(P.estado==='ok'){const sf=dashSemFat(p);it.push(sf?dot('atencao')+sf:dot('ok')+'Faturamento do Dash lido '+quando(P.lidoEm));}
   else if(P.estado==='cache')it.push(dot('atencao')+'Dash fora do ar: mostrando a leitura de '+quando(P.lidoEm));
   else it.push(dot('critico')+'Não deu para ler o Dash');
   const Me=CTX.meta||{estado:'off'};
@@ -1652,6 +1742,56 @@ function renderFontes(p){
   if(Me.estado==='erro')av.push('A leitura da mídia na Meta falhou ('+esc(Me.msg||'')+') e não há leitura anterior neste navegador. '+(ecom(p)?'O investimento e as visitas aparecem como não informados':'O investimento aparece como não informado')+', não como zero.');
   if(!ecom(p)&&p.auditorCliente&&A.estado==='ok'&&A.velho)av.push('O Auditor está há mais de um dia sem atualizar este cliente (última atualização '+quando(A.atualizadoEm)+'). Os números de atendimento abaixo são dessa leitura. O espelho roda às 7h e às 19h; se ele estiver rodando, confira se o cliente continua ativo no Auditor.');
   box.innerHTML=it.map(x=>'<span>'+x+'</span>').join('')+av.map(t=>'<div class="aviso" style="flex-basis:100%;margin:6px 0 0">'+t+'</div>').join('');
+}
+
+/* ---------- ações da semana: o que fazer, quem faz e até quando ---------- */
+const MAX_ACOES=5,ORIGEM={tela:'Alerta da tela',auditor:'Auditor',dash:'IA do Dash'},PRIO={alta:['critico','Prioridade alta',0],media:['atencao','Prioridade média',1],baixa:['neutro','Prioridade baixa',2]};
+let SUG={}; /* sugestões da tela que podem virar ação, pelo código delas */
+function isoDe(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function maisDias(n){return new Date(HOJE.getFullYear(),HOJE.getMonth(),DIA+n);}
+/* prazo sugerido: a próxima sexta-feira */
+function prazoPadrao(){return isoDe(maisDias(((5-HOJE.getDay()+7)%7)||7));}
+function segundaISO(){return isoDe(maisDias(-((HOJE.getDay()+6)%7)));}
+function prazoTxt(iso){
+  const [y,m,d]=iso.split('-').map(Number),dt=new Date(y,m-1,d),n=Math.round((dt-maisDias(0))/864e5);
+  return n<0?{k:'critico',t:'Atrasada · '+ddmm(iso)}:n===0?{k:'atencao',t:'Vence hoje'}:n===1?{k:'atencao',t:'Vence amanhã'}:{k:'neutro',t:'Até '+['dom','seg','ter','qua','qui','sex','sáb'][dt.getDay()]+', '+ddmm(iso)};
+}
+function codigo(t){let h=5381;for(const x of String(t))h=((h*33)^x.charCodeAt(0))>>>0;return h.toString(36);}
+/* botão Virar ação; a mesma sugestão não entra duas vezes. Alerta da tela pode voltar depois de feito, se o problema continuar */
+function virarHTML(p,ref,origem,texto){
+  const ex=(p.acoes||[]).find(a=>a.ref===ref&&(!a.feita||origem!=='tela'));
+  if(ex)return '<span class="virou so-gestor">'+(ex.feita?'✓ Ação feita':'✓ Virou ação')+'</span>';
+  SUG[ref]={origem,texto};
+  return '<button type="button" class="lnk virar so-gestor" data-act="virarAcao" data-ref="'+esc(ref)+'">+ Virar ação</button>';
+}
+function acaoLinha(a){
+  const ap=S.apresentacao,q=a.feita?{k:'ok',t:'Feita em '+ddmm(isoDe(new Date(a.feita)))}:prazoTxt(a.prazo);
+  const m=[ORIGEM[a.origem]&&!ap?'<span>'+ORIGEM[a.origem]+'</span>':'',a.int?'<span>'+ic('lock')+'só a equipe vê</span>':'',a.feita&&a.feitaPor&&!ap?'<span>feita por '+esc(a.feitaPor.split(' ')[0])+'</span>':''].join('');
+  return '<li class="ac-l'+(a.feita?' feita':'')+'"><input type="checkbox" id="ac_'+esc(a.id)+'" data-ac="'+esc(a.id)+'"'+(a.feita?' checked':'')+(ap?' disabled':'')+'>'+
+    '<div class="ac-t"><label for="ac_'+esc(a.id)+'">'+esc(a.txt)+'</label>'+(m?'<small>'+m+'</small>':'')+'</div>'+
+    '<span class="ac-r" title="'+esc(a.resp)+'">'+esc(a.resp)+'</span><span class="ac-p s-'+q.k+'">'+q.t+'</span>'+
+    '<button type="button" class="ac-e so-gestor" data-act="editAcao" data-id="'+esc(a.id)+'" aria-label="Editar ação" title="Editar ação">'+ic('edit')+'</button></li>';
+}
+function acoesHTML(p){
+  const L=(p.acoes||[]).filter(a=>!(S.apresentacao&&a.int)),seg=segundaISO(),dia=a=>isoDe(new Date(a.feita));
+  const ab=L.filter(a=>!a.feita).sort((a,b)=>a.prazo.localeCompare(b.prazo)||String(a.em).localeCompare(String(b.em)));
+  const fe=L.filter(a=>a.feita).sort((a,b)=>String(b.feita).localeCompare(String(a.feita))),sem=fe.filter(a=>dia(a)>=seg),ant=fe.filter(a=>dia(a)<seg);
+  if(S.apresentacao&&!ab.length&&!sem.length)return ''; /* para o cliente, card vazio não aparece */
+  const tot=ab.length+sem.length;
+  let h='<section class="card acs"><div class="acs-h"><span class="sq ac">'+ic('check')+'</span><h2>Ações da semana</h2>'+(tot?'<span class="cnt">'+int(sem.length)+' de '+int(tot)+(tot>1?' feitas':' feita')+'</span>':'')+
+    '<span class="grow"></span><button type="button" class="btn ghost so-gestor" data-act="novaAcao">+ Nova ação</button></div>';
+  if(p.acoesErro)h+='<p class="ac-vz so-gestor" style="color:var(--warn)">Não deu para ler as ações agora. O resto da tela está normal.</p>';
+  if(tot)h+='<ul class="ac-u">'+ab.concat(sem).map(acaoLinha).join('')+'</ul>';
+  else if(!p.acoesErro)h+='<p class="ac-vz">Nenhuma ação aberta. Crie a primeira ou use <b>+ Virar ação</b> nos alertas do mês e nos pontos do Auditor.</p>';
+  /* sugestões da IA do Dash e o que já foi concluído ficam recolhidos */
+  const D=CTX.dashIA||{it:[]},ord=x=>(PRIO[x.pr]||PRIO.media)[2],usadas=new Set((p.acoes||[]).map(a=>a.ref)),sug=(D.it||[]).filter(x=>!usadas.has('dash:'+x.id)).sort((a,b)=>ord(a)-ord(b));
+  const f=[sug.length?'<button type="button" class="lnk" data-act="acSug" aria-expanded="'+S.acSug+'">'+(S.acSug?'Esconder':'Ver '+int(sug.length))+(sug.length>1?' sugestões':' sugestão')+' da IA do Dash</button>':'',
+    ant.length?'<button type="button" class="lnk" data-act="acAnt" aria-expanded="'+S.acAnt+'">'+(S.acAnt?'Esconder':'Ver '+int(ant.length))+(ant.length>1?' concluídas':' concluída')+' antes desta semana</button>':''].filter(Boolean);
+  if(f.length)h+='<div class="ac-f so-gestor">'+f.join('')+'</div>';
+  if(sug.length&&S.acSug)h+='<ul class="ac-sug so-gestor">'+sug.map(x=>{const q=PRIO[x.pr];return '<li><span>'+(q?'<b class="s-'+q[0]+'">'+q[1]+'</b>':'')+esc(x.txt)+'</span>'+virarHTML(p,'dash:'+x.id,'dash',x.txt)+'</li>';}).join('')+'</ul>'+
+    '<p class="ac-vz so-gestor">Análise de '+ddmm(isoDe(new Date(D.em)))+'. Marcar como feita aqui não muda nada no Dash.</p>';
+  if(ant.length&&S.acAnt)h+='<ul class="ac-u so-gestor">'+ant.map(acaoLinha).join('')+'</ul>';
+  return h+'</section>';
 }
 
 /* ---------- cards do topo ---------- */
@@ -1793,6 +1933,12 @@ function gauge(r){
     '<circle cx="30" cy="30" r="'+R+'" fill="none" stroke="var(--sc)" stroke-width="6" stroke-linecap="round" stroke-dasharray="'+(C*v).toFixed(1)+' '+C.toFixed(1)+'" transform="rotate(-90 30 30)"/>'+
     '<text x="30" y="34.5" text-anchor="middle" font-size="13" font-weight="800" fill="var(--text)">'+pct(r,0)+'</text></svg>';
 }
+/* só alerta que pede trabalho da equipe; o código do alerta não leva os números, que mudam a cada leitura */
+function alertaAcaoHTML(p,ym,o){
+  if(!o.acao||!/^(critico|atencao)$/.test(o.nivel)||!/^(Atendimento|Comercial|Site|Mídia|Oferta)$/.test(o.area))return '';
+  const ref=('tela:'+ym+':'+o.area+':'+o.titulo.replace(/\d.*$/,'').trim()).slice(0,200);
+  return '<div class="call-b so-gestor">'+virarHTML(p,ref,'tela',o.titulo+': '+o.acao.charAt(0).toLowerCase()+o.acao.slice(1))+'</div>';
+}
 function mesHTML(p,i){
   const n=nMeses(p),ym=ymAdd(p.inicio,i),fi=faseIdxDoMes(p,i),st=statusMes(p,i),ih=idxHoje(p),c=i<=ih?calc(p,i):null;
   const M=metaPlanejada(p,i),nec=M?plano(p,i):null;
@@ -1808,7 +1954,7 @@ function mesHTML(p,i){
     h+=midiaHTML(p,i,c,nec);
     const ori=orientacoes(p,i).slice(0,3);
     if(ori.length)h+='<section class="calls" style="margin-top:20px">'+ori.map((o,j)=>'<div class="card call s-'+o.nivel+(j===0&&o.nivel!=='ok'?' dest':'')+'"><div class="ch"><span class="sq st">'+ic(AREA_ICO[o.area]||NIV[o.nivel].ico)+'</span><span class="ar">'+esc(o.area)+'</span><span class="nv">'+NIV[o.nivel].l+'</span></div>'+
-      '<h3>'+esc(o.titulo)+'</h3><p>'+esc(o.texto)+'</p>'+(o.acao?'<div class="acao">'+esc(o.acao)+'</div>':'')+'</div>').join('')+'</section>';
+      '<h3>'+esc(o.titulo)+'</h3><p>'+esc(o.texto)+'</p>'+(o.acao?'<div class="acao">'+esc(o.acao)+'</div>':'')+alertaAcaoHTML(p,ym,o)+'</div>').join('')+'</section>';
     h+='<section class="duo">'+funilHTML(p,c,i)+difHTML(p,i,c)+'</section>';
     if(!ecom(p))h+=audHTML(p,i,c); /* e-commerce não tem atendimento pelo Auditor */
     if(recorrente(p))h+=ltvHTML(p,i,c); /* mensalidade: contratos e LTV numa seção à parte, sem misturar com as métricas do mês */
@@ -1907,7 +2053,14 @@ function funilHTML(p,c,i){
 }
 function difHTML(p,i,c){
   const d=decompor(p,i,c),head='<div class="card pane"><div class="pane-h"><span class="sq ac">'+ic('scale')+'</span>Diferença para a meta</div>';
-  if(!d)return head+'<p style="color:var(--muted);font-size:13.5px">Defina a meta e o ticket alvo para comparar.</p></div>';
+  if(!d){
+    const M=metaPlanejada(p,i),mes=ymNome(ymAdd(p.inicio,i)),tk=recorrente(p)?'a mensalidade alvo':'o ticket alvo',semTk=!ticketAlvo(p);
+    const semFat=!!M&&!semTk&&c.fatProj==null,dashFora=semFat&&p.adAccount&&CTX.porta.estado==='erro';
+    return head+'<div class="dif-vz"><p>'+(!M?'Defina a meta'+(semTk?' e '+tk:'')+' em Projeto e meta para comparar.':semTk?'Defina '+tk+' em Projeto e meta para comparar.':
+      dashFora?'O Dash não respondeu agora. Quando o faturamento de '+mes+' for lido, a comparação com a meta de '+brl(M)+' aparece aqui.':
+      semFat?'Falta o faturamento de '+mes+' para comparar com a meta de '+brl(M)+'.':'Ainda não há dados para comparar.')+'</p>'+
+      (semFat&&!dashFora?'<button type="button" class="btn ghost so-gestor" data-act="lancar">'+ic('edit')+'Lançar faturamento</button>':'')+'</div></div>';
+  }
   const temPl=Math.abs(d.plano||0)>=0.5;
   const top=head+'<div class="dif-v '+(d.gap<0?'neg-t':'pos-t')+'">'+brl(Math.abs(d.gap))+'<span>'+(d.gap<0?'abaixo da meta':'acima da meta')+'</span></div>'+
     '<div class="dif-s">Da meta de '+brlC(d.M)+' até '+(c.parcial?'o ritmo de ':'o faturamento de ')+brlC(d.R)+'. A % mostra quanto cada parte ficou acima ou abaixo do plano.'+(temPl?' Plano é a diferença entre a projeção da mídia planejada e a meta.':'')+(d.comBase&&!d.semBase?' Base é o que não veio dos leads da mídia: o que já entrava, '+(recorrente(p)?'as mensalidades dos clientes novos dos meses anteriores':'a recompra')+' e outras origens.':'')+(d.comMeta?' Fora da Meta é o faturamento além das compras que a Meta registrou (orgânico, outros canais, compras sem pixel).':'')+'</div>';
@@ -2062,9 +2215,17 @@ function apontouHTML(p,i){
   if(!fb&&i===ih)for(let j=i-1;j>=0;j--){const x=audMes(p,j);if(x&&x.fb){fb=x.fb;de=j;break;}}
   let h='<div class="card pane"><div class="pane-h"><span class="sq ac">'+ic('alert')+'</span>O que o Auditor apontou'+(fb?'<span class="aux">'+esc(fb.sem)+(fb.n>0?' · '+int(fb.n)+' conversas':'')+'</span>':'')+'</div>';
   if(!fb)return h+'<p class="aud-vz">Sem feedback do Auditor em '+ymNome(ymAdd(p.inicio,i))+'. A IA lê as conversas e manda o resumo toda sexta-feira.</p></div>';
-  const g=[['Objeções não tratadas',fb.obj,'critico'],['Gargalos no atendimento',fb.gar,'atencao'],['Sugestões da IA',fb.sug,'info']].filter(x=>x[1]&&x[1].length);
-  h+='<div class="ap-c">'+g.map(x=>'<div class="ap-g s-'+x[2]+'"><h4>'+x[0]+'<span class="cnt">'+x[1].length+'</span></h4><ul>'+x[1].map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div>').join('')+'</div>';
-  if(de!==i)h+='<div class="ap-n">Último feedback, de '+ymNome(ymAdd(p.inicio,de))+'. O desta semana sai na sexta-feira.</div>';
+  const g=[['Objeções não tratadas',fb.obj,'critico','Objeções dos leads'],['Gargalos no atendimento',fb.gar,'atencao','Pontos do atendimento'],['Sugestões da IA',fb.sug,'info','Sugestões de melhoria']].filter(x=>x[1]&&x[1].length);
+  const ult=de!==i?'<span>Último feedback, de '+ymNome(ymAdd(p.inicio,de))+'. O desta semana sai na sexta-feira.</span>':'';
+  /* na frente do cliente: só quantos pontos, sem o texto (ele cita leads e falhas da equipe) */
+  if(S.apresentacao)return h+'<div class="ap-r">'+g.map(x=>'<div class="tq s-'+x[2]+'"><div class="tq-h">'+x[3]+'</div><div class="tq-v">'+int(x[1].length)+'</div></div>').join('')+'</div>'+(ult?'<div class="ap-n">'+ult+'</div>':'')+'</div>';
+  /* 3 pontos à vista, divididos entre os temas; o resto abre em Ver todos */
+  const tot=g.reduce((a,x)=>a+x[1].length,0),q=g.map(()=>0),VIS=3;
+  for(let r=Math.min(VIS,tot),k=0;r>0;k=(k+1)%g.length)if(q[k]<g[k][1].length){q[k]++;r--;}
+  const todos=S.audTodos||tot<=VIS;
+  h+='<div class="ap-c">'+g.map((x,k)=>'<div class="ap-g s-'+x[2]+'"><h4>'+x[0]+'<span class="cnt">'+x[1].length+'</span></h4><ul>'+(todos?x[1]:x[1].slice(0,q[k])).map(t=>'<li>'+esc(t)+virarHTML(p,'auditor:'+fb.ref+':'+codigo(t),'auditor',t)+'</li>').join('')+'</ul></div>').join('')+'</div>';
+  const mais=tot>VIS?'<button type="button" class="lnk" data-act="audTodos" aria-expanded="'+S.audTodos+'">'+(S.audTodos?'Mostrar só os primeiros':'Ver todos os '+int(tot)+' pontos')+'</button>':'';
+  if(mais||ult)h+='<div class="ap-n">'+mais+ult+'</div>';
   return h+'</div>';
 }
 /* anotações: bloco próprio, com destaque */
@@ -2539,6 +2700,57 @@ async function voltarAuto(campos,msg){
 /* =========================================================
    Confirmação e cópia de dados (a página publicada não mostra confirm() nem baixa arquivos)
    ========================================================= */
+/* criar ou editar uma ação; vinda de uma sugestão, a janela já abre preenchida */
+let ACAO=null;
+function abrirAcao(o){
+  const p=proj(),a=o.id?(p.acoes||[]).find(x=>x.id===o.id):null;if(o.id&&!a)return;
+  if(!a&&(p.acoes||[]).filter(x=>!x.feita).length>=MAX_ACOES){toast('Já são '+MAX_ACOES+' ações abertas. Conclua ou apague uma para criar outra.',4500);return;}
+  ACAO=a?{id:a.id}:{origem:o.origem||'manual',ref:o.ref||null};
+  const org=a?a.origem:ACAO.origem,resp=a?a.resp:String(p.gestor||'').trim()||responsavel(),cli=['Cliente','Comercial do cliente'];
+  const op=v=>'<option value="'+esc(v)+'"'+(v===resp?' selected':'')+'>'+esc(v)+'</option>';
+  const eq=(CTX.equipe||[]).slice();if(resp&&!eq.includes(resp)&&!cli.includes(resp))eq.unshift(resp);
+  /* sugestão de IA começa só para a equipe: o texto pode citar leads ou falhas do atendimento */
+  const mostra=a?!a.int:!/^(auditor|dash)$/.test(org);
+  dlg.className='sm';
+  dlg.innerHTML='<form class="dlg" id="fAcao" autocomplete="off" onsubmit="return false">'+
+    '<div class="dlg-h"><div><h2>'+(a?'Editar ação':'Nova ação')+'</h2>'+(ORIGEM[org]?'<p>'+(a?'Veio de: ':'A partir de: ')+ORIGEM[org]+'</p>':'')+'</div><button type="button" class="x" data-act="fechar" aria-label="Fechar">×</button></div>'+
+    '<div class="dlg-b"><label class="lf" for="aTxt">O que fazer<textarea id="aTxt" maxlength="500" placeholder="ex.: Gravar 3 criativos novos de depoimento">'+esc(a?a.txt:String(o.texto||'').slice(0,500))+'</textarea></label>'+
+      '<div class="mgrid" style="margin-top:12px"><label class="lf" for="aResp">Responsável<select id="aResp">'+(resp?'':'<option value="">Escolha</option>')+'<optgroup label="Visi">'+eq.map(op).join('')+'</optgroup><optgroup label="Cliente">'+cli.map(op).join('')+'</optgroup></select></label>'+
+      '<label class="lf" for="aPrazo">Prazo<input id="aPrazo" type="date" value="'+esc(a?a.prazo:prazoPadrao())+'"></label></div>'+
+      '<label class="lfc" style="margin-top:14px;padding:0"><input type="checkbox" id="aCli"'+(mostra?' checked':'')+'>Mostrar ao cliente no modo apresentação</label>'+
+      '<div class="ac-er" id="aErro" role="alert"></div></div>'+
+    '<div class="dlg-f">'+(a?'<button type="button" class="btn danger-ghost" data-act="delAcao">Apagar</button>':'')+'<span class="grow"></span><button type="button" class="btn ghost" data-act="fechar">Cancelar</button><button type="button" class="btn" data-act="salvarAcao">'+(a?'Salvar':'Criar ação')+'</button></div></form>';
+  dlg.showModal();const t=$('#aTxt');t.focus();t.setSelectionRange(t.value.length,t.value.length);
+}
+async function salvarAcao(){
+  const p=proj(),A=ACAO,txt=$('#aTxt').value.replace(/\s+/g,' ').trim(),resp=$('#aResp').value,prazo=$('#aPrazo').value,er=(t,id)=>{$('#aErro').textContent=t;$(id).focus();};
+  if(!txt)return er('Escreva o que precisa ser feito.','#aTxt');
+  if(!resp)return er('Escolha quem faz.','#aResp');
+  if(!/^20\d{2}-\d{2}-\d{2}$/.test(prazo))return er('Informe o prazo.','#aPrazo');
+  const btn=dlg.querySelector('[data-act="salvarAcao"]');if(btn.disabled)return;btn.disabled=true;
+  try{
+    const cp={texto:txt.slice(0,500),responsavel:resp.slice(0,80),prazo,interno:!$('#aCli').checked},tb=supabase.from('projeto_acoes');
+    const {data,error}=await (A.id?tb.update(cp).eq('id',A.id):tb.insert(Object.assign({projeto_id:p.id,origem:A.origem,origem_ref:A.ref},cp))).select('*').single();
+    if(error)throw error;
+    const n=deAcao(data),q=proj(),k=q.acoes.findIndex(x=>x.id===n.id);if(k>=0)q.acoes[k]=n;else q.acoes.push(n);
+    dlg.close();render();toast(A.id?'Ação salva.':'Ação criada para '+resp+', '+prazoTxt(prazo).t.toLowerCase()+'.',3500);
+  }catch(e){if(btn)btn.disabled=false;if(e&&e.code==='23505')$('#aErro').textContent='Essa sugestão já virou ação.';else falhou(e);}
+}
+async function marcarAcao(a,feita){
+  const antes=[a.feita,a.feitaPor];a.feita=feita?new Date().toISOString():null;a.feitaPor=feita?CTX.usuarios[CTX.userId]||'':'';
+  const pinta=()=>{render();const el=document.getElementById('ac_'+a.id);if(el)el.focus({preventScroll:true});};
+  pinta();
+  const {data,error}=await supabase.from('projeto_acoes').update({feita_em:a.feita,feita_por:feita?CTX.userId:null}).eq('id',a.id).select('*').single();
+  if(error||!data){[a.feita,a.feitaPor]=antes;pinta();if(error&&error.code==='23505')toast('Essa sugestão já tem outra ação aberta.',3500);else falhou(error);return;}
+  toast(feita?'Ação concluída.':'Ação reaberta.');
+}
+function apagarAcao(){
+  const id=ACAO&&ACAO.id,a=id&&proj().acoes.find(x=>x.id===id);if(!a)return;
+  confirmar({titulo:'Apagar a ação?',html:'<p>'+esc(a.txt)+'</p><p>Não dá para desfazer.</p>',ok:'Apagar',perigo:true},async()=>{
+    const {error}=await supabase.from('projeto_acoes').delete().eq('id',id);
+    if(error){falhou(error);return;}
+    const p=proj();p.acoes=p.acoes.filter(x=>x.id!==id);dlg.close();render();toast('Ação apagada.');});
+}
 function confirmar(o,fn){
   CONF_FN=fn;
   dConf.innerHTML='<form class="dlg" onsubmit="return false"><div class="dlg-h"><div><h2>'+esc(o.titulo)+'</h2></div><button type="button" class="x" data-act="confNao" aria-label="Fechar">×</button></div>'+
@@ -2587,7 +2799,7 @@ async function salvarParametros(){
 /* =========================================================
    Ações
    ========================================================= */
-function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),2400);}
+function toast(t,ms){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),ms||2400);}
 function irMes(i){const p=proj();if(!p)return;S.mes=clamp(i,0,nMeses(p)-1);render();}
 async function mudarFase(p,k,txt){
   const antes=p.faseAtual;p.faseAtual=FASES[k].key;
@@ -2656,6 +2868,14 @@ document.addEventListener('click',e=>{
       break;
     }
     case 'recarregar':location.reload();break;
+    case 'novaAcao':abrirAcao({});break;
+    case 'virarAcao':{const s=SUG[b.dataset.ref];if(s)abrirAcao({origem:s.origem,ref:b.dataset.ref,texto:s.texto});break;}
+    case 'editAcao':abrirAcao({id:b.dataset.id});break;
+    case 'salvarAcao':salvarAcao();break;
+    case 'delAcao':apagarAcao();break;
+    case 'acSug':S.acSug=!S.acSug;render();break;
+    case 'acAnt':S.acAnt=!S.acAnt;render();break;
+    case 'audTodos':S.audTodos=!S.audTodos;render();break;
     case 'avancar':{
       const k=faseIdx(p);if(k>=3)break;
       const pend=criterios(p).itens.filter(x=>!x.ok);
@@ -2678,6 +2898,7 @@ document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset.ent){const p=proj(),k=t.dataset.ent,v=t.checked;p.entregas[k]=v?1:0;render();
     gravarProjeto({entregas:p.entregas}).then(renderTopo).catch(err=>{p.entregas[k]=v?0:1;render();falhou(err);});return;}
+  if(t.dataset.ac){const a=(proj().acoes||[]).find(x=>x.id===t.dataset.ac);if(a)marcarAcao(a,t.checked);return;}
   if(t.id==='cTipo'){trocarTipo(t.value);return;}
   if(t.id==='cfgPreset'&&t.value){const pr=presetsDe(CFG.tipo)[t.value];if(!pr)return;CFG.funil=pr.funil.slice();CFG.meta.conv=pr.conv.slice();renderFunilEditor();renderCfgPrev();return;}
   if(t.id==='cMod'){CFG.modelo=t.value||'';ajustarModelo();renderCfgPrev();return;}
