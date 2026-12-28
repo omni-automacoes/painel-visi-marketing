@@ -1402,7 +1402,7 @@ async function carregarTudo(){
   if(!cli.data)throw {tipo:'cliente'};
   CTX.cliente=cli.data;
   CTX.usuarios=Object.fromEntries((us.data||[]).map(u=>[u.user_id,u.user_nome||'']));
-  CTX.equipe=[...new Set((us.data||[]).filter(u=>!u.user_status||u.user_status==='Ativo').map(u=>String(u.user_nome||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  CTX.equipe=(us.data||[]).filter(u=>!u.user_status||u.user_status==='Ativo').map(u=>({id:String(u.user_id),nome:String(u.user_nome||'').trim()})).filter(u=>u.nome).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
   CTX.contas=contas.data||[];
   CTX.auditorNomes=[...new Set((audN.data||[]).map(r=>r.auditor_cliente).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   DB.parametros=Object.fromEntries((par.data||[]).map(r=>[r.chave,+r.valor]));
@@ -1422,8 +1422,11 @@ async function lerLinhas(row){
     supabase.from('projeto_acoes').select('*').eq('projeto_id',row.id).order('criado_em')
   ]);
   const er=ms.error||an.error||vd.error||aj.error;if(er)throw {tipo:'leitura',msg:er.message};
+  /* a ação da equipe também é uma tarefa do menu Tarefas: quem conclui por lá conclui aqui */
+  const ids=(ac.data||[]).map(a=>a.tarefa_id).filter(v=>v!=null);let ta=[];
+  if(ids.length){const t=await supabase.from('tarefas').select('tarefa_id,tarefa_status,data_conclusao').in('tarefa_id',ids);ta=t.error?null:t.data||[];}
   /* as ações não derrubam a tela: se só elas falharem, o resto abre e o card avisa */
-  return {row,ms:ms.data||[],an:an.data||[],vd:vd.data||[],aj:aj.data||[],ac:ac.error?null:ac.data||[]};
+  return {row,ms:ms.data||[],an:an.data||[],vd:vd.data||[],aj:aj.data||[],ac:ac.error?null:ac.data||[],ta};
 }
 function montarProjeto(r){
   const p=deLinha(r.row);
@@ -1437,7 +1440,7 @@ function montarProjeto(r){
   r.aj.forEach(a=>{const ym=ymDeData(a.mes);(p.ajustes[ym]||(p.ajustes[ym]={}))[a.contato]=deAjuste(a);});
   r.an.forEach(a=>mesDe(p,ymDeData(a.mes)).reg.push(deAnotacao(a)));
   const ant=proj();
-  p.acoes=r.ac?r.ac.map(deAcao):ant&&ant.id===p.id?ant.acoes||[]:[];p.acoesErro=!r.ac;
+  const vel=ant&&ant.id===p.id?ant.acoes||[]:[];p.acoes=r.ac?r.ac.map(a=>deAcao(a,r.ta,vel.find(x=>x.id===a.id))):vel;p.acoesErro=!r.ac;p.tarefasErro=!!r.ac&&!r.ta;
   return p;
 }
 /* atualização sozinha: o que a equipe lança (vendas, números, anotações, meta e fase) é relido a cada 20 segundos e quando a aba volta
@@ -1478,7 +1481,14 @@ async function atualizar(){
 function deVenda(v){return {id:v.id,qtd:num(v.quantidade)||0,valor:num(v.valor_unit)||0,desc:v.descricao||'',autor:CTX.usuarios[v.criado_por]||'',em:v.criado_em};}
 function deAjuste(a){return {fora:!!a.nao_venda,valor:num(a.valor_unit),autor:CTX.usuarios[a.atualizado_por]||'',em:a.atualizado_em};}
 function deAnotacao(a){return {id:a.id,tipo:a.tipo,txt:a.texto,int:!!a.interno,autor:CTX.usuarios[a.criado_por]||'',em:a.criado_em};}
-function deAcao(a){return {id:a.id,txt:a.texto||'',resp:a.responsavel||'',prazo:String(a.prazo||'').slice(0,10),origem:a.origem||'manual',ref:a.origem_ref||'',int:!!a.interno,feita:a.feita_em||null,feitaPor:CTX.usuarios[a.feita_por]||'',autor:CTX.usuarios[a.criado_por]||'',em:a.criado_em};}
+/* ta = tarefas lidas do menu (null se a leitura falhou: vale a última situação conhecida) */
+function deAcao(a,ta,ant){
+  const tem=a.tarefa_id!=null,t=tem&&ta?ta.find(x=>String(x.tarefa_id)===String(a.tarefa_id)):null;
+  const feita=t?(t.tarefa_status?t.data_conclusao||a.feita_em||a.atualizado_em:null):tem&&!ta&&ant?ant.feita:a.feita_em||null;
+  const menu=!!(t&&feita&&+new Date(feita)!==+new Date(a.feita_em||0));
+  return {id:a.id,txt:a.texto||'',resp:a.responsavel||'',prazo:String(a.prazo||'').slice(0,10),origem:a.origem||'manual',ref:a.origem_ref||'',int:!!a.interno,feita,feitaPor:feita&&!menu?CTX.usuarios[a.feita_por]||'':'',menu,
+    respId:a.responsavel_id||'',tar:!tem?'':t?'ok':ta?'sumiu':ant&&ant.tar||'ok',autor:CTX.usuarios[a.criado_por]||'',em:a.criado_em};
+}
 async function lerFontes(p){await Promise.all([lerPorta(p),lerAuditor(p),lerMeta(p),lerDashIA(p)]);montarMeses(p);}
 /* sugestões em aberto da última análise da IA do Dash (só leitura). Se falhar, a tela segue sem elas */
 async function lerDashIA(p){
@@ -1767,7 +1777,8 @@ function virarHTML(p,ref,origem,texto){
 }
 function acaoLinha(a){
   const ap=S.apresentacao,q=a.feita?{k:'ok',t:'Feita em '+ddmm(isoDe(new Date(a.feita)))}:prazoTxt(a.prazo);
-  const m=[ORIGEM[a.origem]&&!ap?'<span>'+ORIGEM[a.origem]+'</span>':'',a.int?'<span>'+ic('lock')+'só a equipe vê</span>':'',a.feita&&a.feitaPor&&!ap?'<span>feita por '+esc(a.feitaPor.split(' ')[0])+'</span>':''].join('');
+  const m=[ORIGEM[a.origem]&&!ap?'<span>'+ORIGEM[a.origem]+'</span>':'',a.int?'<span>'+ic('lock')+'só a equipe vê</span>':'',a.feita&&a.feitaPor&&!ap?'<span>feita por '+esc(a.feitaPor.split(' ')[0])+'</span>':'',
+    ap||!a.tar?'':a.tar==='ok'?'<span>'+(a.menu?'concluída no menu Tarefas':'no menu Tarefas')+'</span>':a.feita?'':'<span style="color:var(--warn)">apagada do menu Tarefas</span>'].join('');
   return '<li class="ac-l'+(a.feita?' feita':'')+'"><input type="checkbox" id="ac_'+esc(a.id)+'" data-ac="'+esc(a.id)+'"'+(a.feita?' checked':'')+(ap?' disabled':'')+'>'+
     '<div class="ac-t"><label for="ac_'+esc(a.id)+'">'+esc(a.txt)+'</label>'+(m?'<small>'+m+'</small>':'')+'</div>'+
     '<span class="ac-r" title="'+esc(a.resp)+'">'+esc(a.resp)+'</span><span class="ac-p s-'+q.k+'">'+q.t+'</span>'+
@@ -1782,6 +1793,7 @@ function acoesHTML(p){
   let h='<section class="card acs"><div class="acs-h"><span class="sq ac">'+ic('check')+'</span><h2>Ações da semana</h2>'+(tot?'<span class="cnt">'+int(sem.length)+' de '+int(tot)+(tot>1?' feitas':' feita')+'</span>':'')+
     '<span class="grow"></span><button type="button" class="btn ghost so-gestor" data-act="novaAcao">+ Nova ação</button></div>';
   if(p.acoesErro)h+='<p class="ac-vz so-gestor" style="color:var(--warn)">Não deu para ler as ações agora. O resto da tela está normal.</p>';
+  if(p.tarefasErro)h+='<p class="ac-vz so-gestor" style="color:var(--warn)">Não deu para conferir o menu Tarefas agora. O que foi concluído por lá pode demorar a aparecer aqui.</p>';
   if(tot)h+='<ul class="ac-u">'+ab.concat(sem).map(acaoLinha).join('')+'</ul>';
   else if(!p.acoesErro)h+='<p class="ac-vz">Nenhuma ação aberta. Crie a primeira ou use <b>+ Virar ação</b> nos alertas do mês'+(ecom(p)?'':' e nos pontos do Auditor')+'.</p>';
   /* sugestões da IA do Dash e o que já foi concluído ficam recolhidos */
@@ -2708,46 +2720,59 @@ function abrirAcao(o){
   if(!a&&(p.acoes||[]).filter(x=>!x.feita).length>=MAX_ACOES){toast('Já são '+MAX_ACOES+' ações abertas. Conclua ou apague uma para criar outra.',4500);return;}
   ACAO=a?{id:a.id}:{origem:o.origem||'manual',ref:o.ref||null};
   const org=a?a.origem:ACAO.origem,resp=a?a.resp:String(p.gestor||'').trim()||responsavel(),cli=['Cliente','Comercial do cliente'];
-  const op=v=>'<option value="'+esc(v)+'"'+(v===resp?' selected':'')+'>'+esc(v)+'</option>';
-  const eq=(CTX.equipe||[]).slice();if(resp&&!eq.includes(resp)&&!cli.includes(resp))eq.unshift(resp);
+  /* quem é da equipe vai pelo código da pessoa, para a tarefa cair no menu dela; os outros, só pelo nome */
+  const eq=(CTX.equipe||[]).slice(),eu=eq.find(u=>a&&a.respId?u.id===a.respId:u.nome===resp),sel=eu?eu.id:resp;
+  if(!eu&&resp&&!cli.includes(resp))eq.unshift({id:resp,nome:resp});
+  const op=(v,t)=>'<option value="'+esc(v)+'"'+(v===sel?' selected':'')+'>'+esc(t)+'</option>';
   /* sugestão de IA começa só para a equipe: o texto pode citar leads ou falhas do atendimento */
   const mostra=a?!a.int:!/^(auditor|dash)$/.test(org);
   dlg.className='sm';
   dlg.innerHTML='<form class="dlg" id="fAcao" autocomplete="off" onsubmit="return false">'+
     '<div class="dlg-h"><div><h2>'+(a?'Editar ação':'Nova ação')+'</h2>'+(ORIGEM[org]?'<p>'+(a?'Veio de: ':'A partir de: ')+ORIGEM[org]+'</p>':'')+'</div><button type="button" class="x" data-act="fechar" aria-label="Fechar">×</button></div>'+
     '<div class="dlg-b"><label class="lf" for="aTxt">O que fazer<textarea id="aTxt" maxlength="500" placeholder="ex.: Gravar 3 criativos novos de depoimento">'+esc(a?a.txt:String(o.texto||'').slice(0,500))+'</textarea></label>'+
-      '<div class="mgrid" style="margin-top:12px"><label class="lf" for="aResp">Responsável<select id="aResp">'+(resp?'':'<option value="">Escolha</option>')+'<optgroup label="Visi">'+eq.map(op).join('')+'</optgroup><optgroup label="Cliente">'+cli.map(op).join('')+'</optgroup></select></label>'+
-      '<label class="lf" for="aPrazo">Prazo<input id="aPrazo" type="date" value="'+esc(a?a.prazo:prazoPadrao())+'"></label></div>'+
+      '<div class="mgrid" style="margin-top:12px"><label class="lf" for="aResp">Responsável<select id="aResp">'+(resp?'':'<option value="">Escolha</option>')+'<optgroup label="Visi">'+eq.map(u=>op(u.id,u.nome)).join('')+'</optgroup><optgroup label="Cliente">'+cli.map(v=>op(v,v)).join('')+'</optgroup></select></label>'+
+      '<label class="lf" for="aPrazo">Prazo<input id="aPrazo" type="date" value="'+esc(a?a.prazo:prazoPadrao())+'"></label></div><div class="hint" id="aDica" aria-live="polite"></div>'+
       '<label class="lfc" style="margin-top:14px;padding:0"><input type="checkbox" id="aCli"'+(mostra?' checked':'')+'>Mostrar ao cliente no modo apresentação</label>'+
       '<div class="ac-er" id="aErro" role="alert"></div></div>'+
     '<div class="dlg-f">'+(a?'<button type="button" class="btn danger-ghost" data-act="delAcao">Apagar</button>':'')+'<span class="grow"></span><button type="button" class="btn ghost" data-act="fechar">Cancelar</button><button type="button" class="btn" data-act="salvarAcao">'+(a?'Salvar':'Criar ação')+'</button></div></form>';
-  dlg.showModal();const t=$('#aTxt');t.focus();t.setSelectionRange(t.value.length,t.value.length);
+  dicaAcao();dlg.showModal();const t=$('#aTxt');t.focus();t.setSelectionRange(t.value.length,t.value.length);
+}
+/* diz, antes de salvar, o que acontece no menu Tarefas */
+function dicaAcao(){
+  const box=$('#aDica');if(!box||!ACAO)return;
+  const v=$('#aResp').value,u=(CTX.equipe||[]).find(x=>x.id===v),a=ACAO.id?proj().acoes.find(x=>x.id===ACAO.id):null,na=!!(a&&a.tar==='ok');
+  box.innerHTML=!v?'':u?(a&&a.feita?(na?'Já concluída no menu Tarefas.':''):na&&a.respId!==u.id?'A tarefa passa de <b>'+esc(a.resp)+'</b> para <b>'+esc(u.nome)+'</b> no menu Tarefas.':
+      a&&a.tar==='sumiu'?'A tarefa foi apagada do menu. Ao salvar, ela volta para <b>'+esc(u.nome)+'</b>.':(na?'Está':'Entra')+' no menu Tarefas de <b>'+esc(u.nome)+'</b>, com este prazo.'):
+    na&&!a.feita?'Sai do menu Tarefas de <b>'+esc(a.resp)+'</b> e fica só aqui no projeto.':
+    /^(Cliente|Comercial do cliente)$/.test(v)?'Fica só aqui no projeto, sem ir para o menu Tarefas.':'<b>'+esc(v)+'</b> não está entre os usuários ativos do painel: a ação fica só aqui no projeto.';
 }
 async function salvarAcao(){
-  const p=proj(),A=ACAO,txt=$('#aTxt').value.replace(/\s+/g,' ').trim(),resp=$('#aResp').value,prazo=$('#aPrazo').value,er=(t,id)=>{$('#aErro').textContent=t;$(id).focus();};
+  const p=proj(),A=ACAO,txt=$('#aTxt').value.replace(/\s+/g,' ').trim(),rv=$('#aResp').value,eu=(CTX.equipe||[]).find(u=>u.id===rv),resp=eu?eu.nome:rv,prazo=$('#aPrazo').value,er=(t,id)=>{$('#aErro').textContent=t;$(id).focus();};
   if(!txt)return er('Escreva o que precisa ser feito.','#aTxt');
   if(!resp)return er('Escolha quem faz.','#aResp');
   if(!/^20\d{2}-\d{2}-\d{2}$/.test(prazo))return er('Informe o prazo.','#aPrazo');
   const btn=dlg.querySelector('[data-act="salvarAcao"]');if(btn.disabled)return;btn.disabled=true;
   try{
-    const cp={texto:txt.slice(0,500),responsavel:resp.slice(0,80),prazo,interno:!$('#aCli').checked},tb=supabase.from('projeto_acoes');
+    const cp={texto:txt.slice(0,500),responsavel:resp.slice(0,80),responsavel_id:eu?eu.id:null,prazo,interno:!$('#aCli').checked},tb=supabase.from('projeto_acoes');
     const {data,error}=await (A.id?tb.update(cp).eq('id',A.id):tb.insert(Object.assign({projeto_id:p.id,origem:A.origem,origem_ref:A.ref},cp))).select('*').single();
     if(error)throw error;
-    const n=deAcao(data),q=proj(),k=q.acoes.findIndex(x=>x.id===n.id);if(k>=0)q.acoes[k]=n;else q.acoes.push(n);
-    dlg.close();render();toast(A.id?'Ação salva.':'Ação criada para '+resp+', '+prazoTxt(prazo).t.toLowerCase()+'.',3500);
+    const q=proj(),k=q.acoes.findIndex(x=>x.id===data.id),vel=k>=0?q.acoes[k]:null,na=data.tarefa_id!=null;
+    /* o banco já criou ou acertou a tarefa junto com a ação */
+    const n=deAcao(data,na?[{tarefa_id:data.tarefa_id,tarefa_status:!!(vel&&vel.feita),data_conclusao:vel&&vel.feita}]:[]);if(k>=0)q.acoes[k]=n;else q.acoes.push(n);
+    dlg.close();render();toast(A.id?(na&&!n.feita?'Ação salva, aqui e no menu Tarefas de '+resp+'.':'Ação salva.'):na?'Ação criada. Já está no menu Tarefas de '+resp+'.':'Ação criada para '+resp+', '+prazoTxt(prazo).t.toLowerCase()+'.',3500);
   }catch(e){if(btn)btn.disabled=false;if(e&&e.code==='23505')$('#aErro').textContent='Essa sugestão já virou ação.';else falhou(e);}
 }
 async function marcarAcao(a,feita){
-  const antes=[a.feita,a.feitaPor];a.feita=feita?new Date().toISOString():null;a.feitaPor=feita?CTX.usuarios[CTX.userId]||'':'';
+  const antes=[a.feita,a.feitaPor,a.menu];a.menu=false;a.feita=feita?new Date().toISOString():null;a.feitaPor=feita?CTX.usuarios[CTX.userId]||'':'';
   const pinta=()=>{render();const el=document.getElementById('ac_'+a.id);if(el)el.focus({preventScroll:true});};
   pinta();
   const {data,error}=await supabase.from('projeto_acoes').update({feita_em:a.feita,feita_por:feita?CTX.userId:null}).eq('id',a.id).select('*').single();
-  if(error||!data){[a.feita,a.feitaPor]=antes;pinta();if(error&&error.code==='23505')toast('Essa sugestão já tem outra ação aberta.',3500);else falhou(error);return;}
-  toast(feita?'Ação concluída.':'Ação reaberta.');
+  if(error||!data){[a.feita,a.feitaPor,a.menu]=antes;pinta();if(error&&error.code==='23505')toast('Essa sugestão já tem outra ação aberta.',3500);else falhou(error);return;}
+  toast((feita?'Ação concluída':'Ação reaberta')+(a.tar==='ok'?', aqui e no menu Tarefas.':'.'));
 }
 function apagarAcao(){
   const id=ACAO&&ACAO.id,a=id&&proj().acoes.find(x=>x.id===id);if(!a)return;
-  confirmar({titulo:'Apagar a ação?',html:'<p>'+esc(a.txt)+'</p><p>Não dá para desfazer.</p>',ok:'Apagar',perigo:true},async()=>{
+  confirmar({titulo:'Apagar a ação?',html:'<p>'+esc(a.txt)+'</p>'+(a.tar!=='ok'?'':a.feita?'<p>A tarefa concluída continua no histórico do menu Tarefas.</p>':'<p>Ela também sai do menu Tarefas de '+esc(a.resp)+'.</p>')+'<p>Não dá para desfazer.</p>',ok:'Apagar',perigo:true},async()=>{
     const {error}=await supabase.from('projeto_acoes').delete().eq('id',id);
     if(error){falhou(error);return;}
     const p=proj();p.acoes=p.acoes.filter(x=>x.id!==id);dlg.close();render();toast('Ação apagada.');});
@@ -2900,6 +2925,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.ent){const p=proj(),k=t.dataset.ent,v=t.checked;p.entregas[k]=v?1:0;render();
     gravarProjeto({entregas:p.entregas}).then(renderTopo).catch(err=>{p.entregas[k]=v?0:1;render();falhou(err);});return;}
   if(t.dataset.ac){const a=(proj().acoes||[]).find(x=>x.id===t.dataset.ac);if(a)marcarAcao(a,t.checked);return;}
+  if(t.id==='aResp'){dicaAcao();return;}
   if(t.id==='cTipo'){trocarTipo(t.value);return;}
   if(t.id==='cfgPreset'&&t.value){const pr=presetsDe(CFG.tipo)[t.value];if(!pr)return;CFG.funil=pr.funil.slice();CFG.meta.conv=pr.conv.slice();renderFunilEditor();renderCfgPrev();return;}
   if(t.id==='cMod'){CFG.modelo=t.value||'';ajustarModelo();renderCfgPrev();return;}
