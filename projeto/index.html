@@ -441,7 +441,7 @@ svg text{font-family:var(--font)}
 dialog{border:1px solid var(--line2);border-radius:22px;background:var(--card);color:var(--text);padding:0;width:min(1080px,95vw);max-height:92vh;box-shadow:0 30px 80px rgba(0,0,0,.6)}
 dialog.sm{width:min(640px,95vw)}
 dialog::backdrop{background:rgba(0,0,0,.65)}
-.dlg{display:flex;flex-direction:column;max-height:92vh}
+.dlg{display:flex;flex-direction:column;max-height:calc(92vh - 3px)}
 .dlg-h{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:20px 24px;border-bottom:1px solid var(--line)}
 .dlg-h h2{font-size:19px;font-weight:800;letter-spacing:-.02em}
 .dlg-h p{font-size:13px;color:var(--muted);margin-top:3px}
@@ -476,7 +476,7 @@ legend{padding:0 6px;font-weight:700;font-size:13.5px}
 .pv-bar{height:28px;border-radius:8px;background:linear-gradient(90deg,rgba(11,134,166,.55),rgba(34,195,238,.45));display:flex;align-items:center;padding:0 10px;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;margin:0 auto;min-width:fit-content}
 .pv-n{font-size:14px;font-weight:800;text-align:right}
 .pv-kv{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:8px 0;border-top:1px solid var(--line2)}
-.pv-kv span:last-child{font-weight:700;font-variant-numeric:tabular-nums}
+.pv-kv span:last-child{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pv-kv small{display:block;font-size:11.5px;color:var(--muted);font-weight:400;margin-top:2px}
 .pv-sec{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:16px 0 6px}
 .pv-cli{margin:14px 0 4px;padding:12px 14px;border-radius:14px;background:var(--accent-soft);font-size:13px;line-height:1.55}
@@ -543,6 +543,76 @@ body:not(.embed) #btnTela{display:none}
   .lib{grid-template-columns:repeat(3,minmax(0,1fr))}
   .lib-t{grid-column:1/-1}
   .lib-t+.lib-i{padding-left:0;border-left:0}
+}
+/* Projeto e meta: usa a largura da tela, com letra maior */
+.cfg .hint+.rw{margin-top:14px}
+.cfg .rw>.lf[for=cTipo]{grid-column:1/-1}
+@media (min-width:901px){
+  dialog.cfg{width:min(1320px,96vw);max-height:96vh}
+  .cfg .dlg{max-height:calc(96vh - 3px)}
+  .cfg .dlg-h{padding:18px 28px}
+  .cfg .dlg-h h2{font-size:21px}
+  .cfg .dlg-h p{font-size:14px}
+  .cfg .dlg-b{padding:20px 28px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+  .cfg .dlg-f{padding:14px 28px}
+  .cfg fieldset{margin-bottom:18px;padding:14px 20px 20px}
+  .cfg legend{font-size:15.5px}
+  .cfg .rw{gap:14px 16px;align-items:end;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+  .cfg .rw>.lf[for=cTipo]{grid-column:span 2}
+  .cfg .rw+.rw{margin-top:14px}
+  .cfg .lf{font-size:13.5px;gap:6px;color:var(--text2)}
+  .cfg .lf input,.cfg .lf select,.cfg .fe input{font-size:15px;padding:0 12px;height:42px}
+  .cfg .hint{font-size:13.5px;line-height:1.6;margin-top:12px;color:var(--text2)}
+  .cfg .hint b{color:var(--text);white-space:nowrap}
+  .cfg .cfg-grid{grid-template-columns:minmax(0,1.35fr) minmax(340px,1fr);gap:24px}
+  .cfg .fe-cv{font-size:13.5px;padding:7px 0 7px 18px}
+  .cfg .cfg-prev{padding:22px 24px}
+  .cfg .cfg-prev h3{font-size:15.5px}
+  .cfg .pv-big{font-size:34px}
+  .cfg .pv-sub{font-size:14px}
+  .cfg .pv-kv{font-size:14.5px;padding:10px 0;gap:16px}
+  .cfg .pv-kv small{font-size:13px;line-height:1.45;text-wrap:balance}
+  .cfg .pv-sec{font-size:12.5px;margin:18px 0 8px}
+  .cfg .pv-bar{height:32px;font-size:13.5px}
+  .cfg .pv-n{font-size:16px}
+  .cfg .pv-cli{font-size:14px;line-height:1.6}
+  .cfg .pv-cmp{font-size:14px}
+  .cfg .pv-cmp .h{font-size:13px}
+  .cfg .cfg-tab table{font-size:14.5px}
+  .cfg .cfg-tab th{font-size:13px;padding:8px 10px}
+  .cfg .cfg-tab tr.grp th{font-size:12px}
+  .cfg .cfg-tab td{padding:10px}
+  .cfg .cfg-tab td small{font-size:13px}
+  .cfg .cfg-tab td .lnk{font-size:14.5px}
+  .cfg .plano-ler{font-size:14.5px}
+  .cfg .plano-ler span{font-size:12.5px}
+  .cfg .aj-mes>span{font-size:13.5px}
+}
+/* tela larga: cliente e partida | meta e funil | resultado, lado a lado */
+@media (min-width:1500px){
+  dialog.cfg{width:min(1880px,96vw)}
+  .cfg .cfg-grid{grid-template-columns:minmax(0,2.35fr) minmax(0,1fr);gap:26px}
+  .cfg .cfg-f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;align-items:start}
+  .cfg .cfg-c>fieldset:last-child{margin-bottom:0}
+  .cfg .rw{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cfg .rw>.lf[for=cTipo]{grid-column:auto}
+  .cfg .rw>.lf:only-child{grid-column:1/-1}
+  .cfg .cfg-tab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px}
+  .cfg .cfg-tab>*{margin:0}
+  .cfg .cfg-tab>div:first-of-type,.cfg .cfg-tab>.hint{grid-column:1/-1}
+  .cfg .aj-mes{padding:16px;align-content:flex-start}
+  .cfg legend,.cfg .cfg-prev h3{font-size:16.5px}
+  .cfg .lf,.cfg .hint,.cfg .fe-cv{font-size:14.5px}
+  .cfg .lf input,.cfg .lf select,.cfg .fe input{font-size:16px;height:45px}
+  .cfg .pv-big{font-size:38px}
+  .cfg .pv-kv{font-size:15.5px}
+  .cfg .pv-kv small,.cfg .pv-cmp .h{font-size:13.5px}
+  .cfg .pv-bar{font-size:14.5px}
+  .cfg .pv-n{font-size:17px}
+  .cfg .pv-cli,.cfg .pv-cmp{font-size:15px}
+  .cfg .cfg-tab table,.cfg .cfg-tab td .lnk{font-size:15.5px}
+  .cfg .cfg-tab th,.cfg .cfg-tab td small{font-size:13.5px}
+  .cfg .plano-ler{font-size:15.5px}
 }
 @media (max-width:900px){.duo{grid-template-columns:minmax(0,1fr)}.cfg-grid{grid-template-columns:minmax(0,1fr)}
   .ap-c{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
@@ -1991,7 +2061,7 @@ function abrirConfig(novo,linha){
   CFG._funilOrig=novo?null:CFG.funil.slice();
   CFG._tipoOrig=novo?null:CFG.tipo;
   PLANO_LINHA=linha!=null?linha:0;
-  dlg.className='';
+  dlg.className='cfg';
   montarCfg();
   dlg.showModal();
   const aj=linha!=null&&dlg.querySelector('[data-aj="meta"]');
@@ -2006,10 +2076,10 @@ function montarCfg(){
   const fld=(id,lab,path,type,extra)=>{const t=type||'number';return '<label class="lf" for="'+id+'">'+lab+'<input id="'+id+'" data-f="'+path+'"'+(t==='number'?' type="text" inputmode="decimal" data-n="1"':' type="'+t+'"')+' '+(extra||'')+'></label>';};
   dlg.innerHTML='<form class="dlg" id="fCfg" autocomplete="off" onsubmit="return false">'+
     '<div class="dlg-h"><div><h2>'+(CFG_NOVO?'Novo projeto':'Projeto e meta')+'</h2><p>Tipo de negócio, ponto de partida, meta e funil.</p></div><button type="button" class="x" data-act="fechar" aria-label="Fechar">×</button></div>'+
-    '<div class="dlg-b"><div class="cfg-grid"><div>'+
+    '<div class="dlg-b"><div class="cfg-grid"><div class="cfg-f"><div class="cfg-c">'+
       '<fieldset><legend>Projeto de '+esc(CFG.cliente||'cliente')+'</legend>'+
-        '<div class="rw"><label class="lf" for="cTipo">Tipo de negócio<select id="cTipo"><option value="leads">Leads (WhatsApp e atendimento)</option><option value="ecommerce">E-commerce (venda no site)</option></select></label></div>'+
-        '<div class="rw">'+fld('cGes','Gestor de tráfego','gestor','text','maxlength="80"')+
+        '<div class="rw"><label class="lf" for="cTipo">Tipo de negócio<select id="cTipo"><option value="leads">Leads (WhatsApp)</option><option value="ecommerce">E-commerce (site)</option></select></label>'+
+        fld('cGes','Gestor de tráfego','gestor','text','maxlength="80"')+
         '<label class="lf" for="cAd">Cliente no Dash<select id="cAd" data-f="adAccount"><option value="">Não ligado</option>'+CTX.contas.map(x=>'<option value="'+esc(x.ad_accounts_id)+'">'+esc(x.account_name||'Sem nome')+'</option>').join('')+'</select></label>'+
         (E?'':'<label class="lf" for="cAu">Cliente no Auditor<input id="cAu" data-f="auditorCliente" type="text" list="audNomes" maxlength="120" placeholder="Nome do cliente no Auditor"><datalist id="audNomes">'+CTX.auditorNomes.map(x=>'<option value="'+esc(x)+'"></option>').join('')+'</datalist></label>')+'</div>'+
         '<div class="hint">'+(E?'O faturamento e os pedidos de cada mês vêm do Dash (integração da loja). Visitas, carrinho, checkout e compras vêm da Meta (anúncios) quando a conta de anúncios está no Dash. E-commerce não usa o Auditor.':'O faturamento de cada mês vem do Dash. O tempo de resposta, os leads sem resposta e as objeções vêm do Auditor.')+'</div>'+
@@ -2017,9 +2087,6 @@ function montarCfg(){
         '<label class="lf" for="cFi">Fase no mês 1<select id="cFi" data-f="faseInicio"><option value="">Estruturação (novo)</option><option value="otim">Otimização (já rodando)</option><option value="expa">Expansão (já rodando)</option></select></label>'+
         '<label class="lf" for="cFase">Fase atual<select id="cFase" data-f="faseAtual">'+FASES.map(f=>'<option value="'+f.key+'">'+f.nome+'</option>').join('')+'</select></label>'+'</div><div class="hint" id="cfgFase"></div></fieldset>'+
       '<fieldset><legend>Ponto de partida</legend><div class="rw">'+fld('cBf','Faturamento por mês (R$)','baseline.fat','number','min="0"')+fld('cBv',E?'Pedidos por mês':'Vendas por mês','baseline.vendas','number','min="0"')+fld('cBt','Ticket médio atual (R$)','baseline.ticket','number','min="0" placeholder="em branco se não souber"')+(E?fld('cBi','Mídia por mês (R$)','baseline.inv','number','min="0"'):fld('cBl','Leads por mês','baseline.leads','number','min="0"'))+'</div><div class="hint" id="cfgBase"></div></fieldset>'+
-      '<fieldset><legend>'+(E?'Meta':'Meta e mídia')+'</legend><div class="rw rw-f">'+fld('cMf','Faturamento no mês 3 (R$)','meta.fat','number','min="0"')+fld('cM6','Faturamento no mês 6 (R$)','meta.fat6','number','min="0" placeholder="opcional"')+fld('cMt','Ticket médio alvo (R$)','meta.ticket','number','min="0"')+
-        (E?fld('cMo','ROAS alvo das vendas novas','meta.roas','number','min="0" step="0.1"'):fld('cMc','CPL alvo (R$)','meta.cpl','number','min="0" step="0.01"')+fld('cMi','Investimento em mídia por mês (R$)','baseline.inv','number','min="0"')+fld('cMx','Aumento na Expansão (%)','meta.expPct','number','placeholder="sem aumento"')+fld('cMr','Tempo de resposta alvo (min)','meta.tResp','number','min="1" max="1440" step="1"'))+'</div>'+
-        '<div class="hint">'+(E?'ROAS alvo é quanto as vendas novas da mídia faturam por real a mais investido: 4 quer dizer R$ 4 vendidos para cada R$ 1. ':'Leads do plano = investimento ÷ CPL alvo. Sem investimento, a tela calcula a mídia que a meta pede. ')+'A meta de cada mês sobe em linha reta do ponto de partida até a meta do mês 3. Sem meta do mês 6, a tela repete o crescimento dos 3 primeiros meses.</div>'+(E?'':'<div class="hint exp-h" id="cfgExp"></div>')+'</fieldset>'+
       '<fieldset><legend>Como o cliente recebe</legend><div class="rw"><label class="lf" for="cMod">Receita dos clientes novos<select id="cMod" data-f="modelo"><option value="">Venda única</option><option value="recompra">Recompra (o cliente volta a comprar)</option><option value="recorrente">Mensalidade (escola, academia, clube)</option></select></label></div>'+
         '<div class="rw" data-mod="recompra">'+fld('cRp','Clientes novos que voltam a comprar (%)','meta.recPct','number','min="0" max="100" step="1" placeholder="0"')+
         fld('cRv','Compras por ano de quem volta, contando a 1ª','meta.recVezes','number','min="1" max="52" step="1" placeholder="1"')+'</div>'+
@@ -2027,8 +2094,12 @@ function montarCfg(){
         fld('cRc','Cancelamento ao ano (%)','meta.cancAno','number','min="0" max="99" placeholder="0"')+'</div>'+
         '<div class="rw">'+fld('cVm',(E?'Pedidos novos':'Vendas novas')+' que vêm da mídia (%)','meta.midiaPct','number','min="1" max="100" step="1" placeholder="100"')+'</div>'+
         '<div class="hint" id="cfgRec"></div></fieldset>'+
+    '</div><div class="cfg-c">'+
+      '<fieldset><legend>'+(E?'Meta':'Meta e mídia')+'</legend><div class="rw rw-f">'+fld('cMf','Faturamento no mês 3 (R$)','meta.fat','number','min="0"')+fld('cM6','Faturamento no mês 6 (R$)','meta.fat6','number','min="0" placeholder="opcional"')+fld('cMt','Ticket médio alvo (R$)','meta.ticket','number','min="0"')+
+        (E?fld('cMo','ROAS alvo das vendas novas','meta.roas','number','min="0" step="0.1"'):fld('cMc','CPL alvo (R$)','meta.cpl','number','min="0" step="0.01"')+fld('cMi','Investimento em mídia por mês (R$)','baseline.inv','number','min="0"')+fld('cMx','Aumento na Expansão (%)','meta.expPct','number','placeholder="sem aumento"')+fld('cMr','Tempo de resposta alvo (min)','meta.tResp','number','min="1" max="1440" step="1"'))+'</div>'+
+        '<div class="hint">'+(E?'ROAS alvo é quanto as vendas novas da mídia faturam por real a mais investido: 4 quer dizer R$ 4 vendidos para cada R$ 1. ':'Leads do plano = investimento ÷ CPL alvo. Sem investimento, a tela calcula a mídia que a meta pede. ')+'A meta de cada mês sobe em linha reta do ponto de partida até a meta do mês 3. Sem meta do mês 6, a tela repete o crescimento dos 3 primeiros meses.</div>'+(E?'':'<div class="hint exp-h" id="cfgExp"></div>')+'</fieldset>'+
       '<fieldset><legend>Funil e conversão alvo</legend><div class="rw"><label class="lf" for="cfgPreset">Modelo<select id="cfgPreset"><option value="">Personalizado</option>'+Object.keys(PR).map(k=>'<option value="'+k+'">'+PR[k].n+'</option>').join('')+'</select></label></div><div class="fe" id="cfgFunil"></div></fieldset>'+
-    '</div><aside class="cfg-prev" id="cfgPrev"></aside></div><div id="cfgTab"></div></div>'+
+    '</div></div><aside class="cfg-prev" id="cfgPrev"></aside></div><div id="cfgTab"></div></div>'+
     '<div class="dlg-f"><span class="grow"></span><button type="button" class="btn ghost" data-act="fechar">Cancelar</button><button type="button" class="btn" data-act="salvarCfg">'+(CFG_NOVO?'Criar projeto':'Salvar')+'</button></div></form>';
   dlg.querySelectorAll('[data-f]').forEach(el=>{const v=getPath(CFG,el.dataset.f);if(el.type==='checkbox')el.checked=!!v;else el.value=v==null?'':el.dataset.n?fmtIn(v):v;});
   $('#cTipo').value=E?'ecommerce':'leads';
