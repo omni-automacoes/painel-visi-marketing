@@ -924,8 +924,10 @@ function planoFrase(p,x){
   if(x.fw){
     const g=x.proj-x.fat;
     t+=(ent||rec?[ent,rec].filter(Boolean).join(' e ')+'. ':'');
-    t+='Com <b>'+brl(x.inv)+'</b> de mídia'+(/Expansão/.test(x.invRot)?' ('+brl(p.baseline.inv)+' e mais '+pct(expPct(p),0)+' na Expansão)':'')+' a '+brl2(x.cpl)+' por lead, são <b>'+int(x.leads)+' leads</b>; com '+pct(x.conv)+' de lead para venda, '+int(x.vendasMidia)+' '+un(x.vendasMidia)+' de '+brl(x.ticket)+' = <b>'+brlC(x.novasMidia)+'</b>. ';
-    return t+'Projeção do mês: <b>'+brlC(x.proj)+'</b>'+(Math.abs(g)<0.5?', na meta.':g>0?', '+brlC(g)+' acima da meta.':', '+brlC(-g)+' abaixo da meta: para bater a meta, a mídia do mês teria de ser '+brl(x.invMeta)+(maisQueBase(p,x.invMeta)?' ('+maisQueBase(p,x.invMeta)+' sobre '+brl(p.baseline.inv)+')':'')+'.');
+    if(E)t+=x.invNova>0?'Com <b>'+brl(x.inv)+'</b> de mídia'+(x.baseInv>0?' ('+brl(x.invNova)+' a mais que os '+brl(x.baseInv)+' de hoje)':'')+' e ROAS alvo '+roasTxt(p.meta.roas)+', são '+int(x.novos)+' '+un(x.novos)+(Math.round(x.novos)===1?' novo':' novos')+' de '+brl(x.ticket)+' = <b>'+brlC(x.novasMidia)+'</b>. '
+      :'Os '+brl(x.inv)+' de mídia não passam dos '+brl(x.baseInv)+' que o cliente já investe hoje, então o plano não traz pedidos novos. ';
+    else t+='Com <b>'+brl(x.inv)+'</b> de mídia'+(/Expansão/.test(x.invRot)?' ('+brl(p.baseline.inv)+' e mais '+pct(expPct(p),0)+' na Expansão)':'')+' a '+brl2(x.cpl)+' por lead, são <b>'+int(x.leads)+' leads</b>; com '+pct(x.conv)+' de lead para venda, '+int(x.vendasMidia)+' '+un(x.vendasMidia)+' de '+brl(x.ticket)+' = <b>'+brlC(x.novasMidia)+'</b>. ';
+    return t+'Projeção do mês: <b>'+brlC(x.proj)+'</b>'+(Math.abs(g)<0.5?', na meta.':g>0?', '+brlC(g)+' acima da meta.':', '+brlC(-g)+' abaixo da meta: para bater a meta, a mídia do mês teria de ser '+brl(x.invMeta)+(maisQueBase(p,x.invMeta)?' ('+maisQueBase(p,x.invMeta)+' sobre '+brl(invBase(p))+')':'')+'.');
   }
   if(x.novas<0.5)return t+[ent,rec].filter(Boolean).join(' e ')+' e já cobrem a meta: o mês não pede '+(E?'pedidos novos':'vendas novas')+' nem mídia a mais.';
   const qtd=int(x.novos)+' '+un(x.novos)+' de '+brl(x.ticket);
@@ -963,8 +965,10 @@ function invAjustado(p,i){const o=p.invMes&&p.invMes[ymAdd(p.inicio,i)];return o
 function mesExpansao(p){const i=3-faseIni(p);return i>0?i:null;}
 function expPct(p){const v=num(p.meta.expPct);return ecom(p)||mesExpansao(p)==null||v==null||v<0?null:Math.min(v,300)/100;}
 function invSegue(p,i){if(expPct(p)==null)return null;for(let j=i-1;j>=mesExpansao(p);j--)if(invAjustado(p,j)>0)return j;return null;}
+/* quanto vamos investir por mês: em leads, o investimento do projeto; no e-commerce, o campo próprio (a mídia do ponto de partida é a que o cliente já gasta hoje) */
+function invBase(p){return num(ecom(p)?p.meta.inv:p.baseline.inv);}
 function invAuto(p,i){
-  const b=num(p.baseline.inv),x=expPct(p);if(!(b>0))return null;
+  const b=invBase(p),x=expPct(p);if(!(b>0))return null;
   if(x==null||i<mesExpansao(p))return b;
   const j=invSegue(p,i);return j!=null?invAjustado(p,j):Math.round(b*(1+x)*100)/100;
 }
@@ -976,7 +980,7 @@ function invRotulo(p,i){
   const j=invSegue(p,i);return j!=null?'segue o mês '+(j+1):x>0?'+'+pct(x,0)+' na Expansão':'investimento';
 }
 /* quanto a mídia que a meta pede fica acima do investimento do projeto */
-function maisQueBase(p,v){const b=num(p.baseline.inv);return b>0&&v>b*1.005?'+'+pct(v/b-1,0):'';}
+function maisQueBase(p,v){const b=invBase(p);return b>0&&v>b*1.005?'+'+pct(v/b-1,0):'';}
 /* pode aumentar a mídia? Lê o mês antes do aumento com os limites de Otimização → Expansão e o alvo do tempo de resposta */
 function liberacao(p){
   const iE=mesExpansao(p),ih=idxHoje(p),de=num(p.baseline.inv);
@@ -1013,12 +1017,13 @@ function midiaFrac(p){const s=num(p.meta.midiaPct);return s>0?Math.min(s,100)/10
 function custoClienteNovo(p){const T=ticketAlvo(p);return ecom(p)?(p.meta.roas>0&&T?T/p.meta.roas:null):(p.meta.cpl>0?p.meta.cpl/convTotalAlvo(p):null);}
 function planoSerie(p){
   const T=ticketAlvo(p),E=ecom(p),L=p.funil.length,rc=recompraCfg(p),rr=recorrenciaCfg(p),s=midiaFrac(p),cT=convTotalAlvo(p),cac=custoClienteNovo(p);
-  const pos=v=>num(v)>0?num(v):0,B=pos(p.baseline.fat),bI=pos(p.baseline.inv),cpl=pos(p.meta.cpl);
+  const pos=v=>num(v)>0?num(v):0,B=pos(p.baseline.fat),bI=pos(p.baseline.inv),cpl=pos(p.meta.cpl),rA=pos(p.meta.roas);
   /* leads: com investimento e CPL alvo, o plano parte da mídia: leads = investimento ÷ CPL alvo, e os leads de hoje não entram na conta.
-     Sem investimento, a tela calcula a mídia que a meta pede. No e-commerce, a mídia do formulário é a de hoje (ROAS). */
+     Sem investimento, a tela calcula a mídia que a meta pede. No e-commerce é igual, com o ROAS alvo no lugar do CPL: o que passa da
+     mídia que o cliente já gasta hoje (se já anuncia) traz pedidos novos. */
   const out=[],novos=[];
   for(let i=0;i<MESES_PROJ;i++){
-    const M=metaPlanejada(p,i),invI=E?null:invPlano(p,i),fw=!E&&cpl>0&&invI!=null;
+    const M=metaPlanejada(p,i),invI=invPlano(p,i),fw=(E?rA:cpl)>0&&invI!=null;
     if(!M||!T){out.push(null);novos.push(0);continue;}
     let rec=0;
     if(rc)for(let j=0;j<i;j++){const v=voltasNoMes(rc.n,i-j);if(v)rec+=novos[j]*rc.pct*v*T;}
@@ -1026,8 +1031,13 @@ function planoSerie(p){
     if(rr)for(let j=0;j<i;j++)rec+=novos[j]*T*ficaNoMes(rr,i-j);
     const falta=Math.max(0,M-B-rec);
     let et,leads,vendas,inv,invNova,novas,nm,proj=M,invMeta=null;
-    if(E){
-      /* e-commerce: o funil do site é o total (sessões × conversão × ticket = faturamento); a mídia nova é a venda nova da mídia ÷ ROAS alvo */
+    if(E&&fw){
+      /* e-commerce com investimento: mídia a mais que hoje × ROAS alvo = pedidos novos; o funil do site é o total da projeção */
+      inv=invI;invNova=Math.max(0,invI-bI);novas=nm=invNova*rA;novos.push(nm/T);proj=B+rec+nm;invMeta=bI+falta/rA;
+      et=new Array(L);et[L-1]=proj/T;for(let k=L-2;k>=0;k--)et[k]=et[k+1]/convAlvo(p,k);
+      leads=et[0];vendas=et[L-1];
+    } else if(E){
+      /* e-commerce sem investimento: o funil do site é o total (sessões × conversão × ticket = faturamento); a mídia nova é a venda nova da mídia ÷ ROAS alvo */
       novas=falta;nm=novas*s;novos.push(novas/T);
       et=new Array(L);et[L-1]=M/T;for(let k=L-2;k>=0;k--)et[k]=et[k+1]/convAlvo(p,k);
       leads=et[0];vendas=et[L-1];invNova=p.meta.roas>0?nm/p.meta.roas:null;inv=invNova!=null?bI+invNova:null;
@@ -1044,8 +1054,11 @@ function planoSerie(p){
       et=new Array(L);et[L-1]=nm/T;for(let k=L-2;k>=0;k--)et[k]=et[k+1]/convAlvo(p,k);
       leads=et[0];vendas=((rr?0:rec)+novas)/T;invNova=cpl>0?leads*cpl:null;inv=invNova;invMeta=inv;
     }
+    const roas=inv>0?(E?proj/inv:nm/inv):null,roasMeta=inv>0?(!E?falta*s/inv:fw?M/inv:null):null;
     out.push({i,fat:M,base:B,rec,novas,novos:novos[i],novasMidia:nm,vendasMidia:nm/T,outras:novas-nm,fora:proj-nm,proj,fw,invMeta,sobra:Math.max(0,B+rec-M),
-      ticket:T,etapas:et,leads,leadsMidia:E?nm/T/cT:leads,baseLeads:0,vendas,invNova,inv,baseInv:E?bI:0,cpl:p.meta.cpl||null,roas:inv>0?(E?M/inv:nm/inv):null,roasMeta:!E&&inv>0?falta*s/inv:null,invAjuste:invAjustado(p,i)!=null,invRot:E?'':invRotulo(p,i),cac,conv:cT});
+      ticket:T,etapas:et,leads,leadsMidia:E?nm/T/cT:leads,baseLeads:0,vendas,invNova,inv,baseInv:E?bI:0,cpl:p.meta.cpl||null,roas,roasMeta,
+      /* só o que vem da mídia: em leads é o próprio ROAS do plano; no e-commerce, pedidos novos ÷ mídia a mais que hoje */
+      roasMid:E?(invNova>0?nm/invNova:null):roas,roasMidMeta:E?(fw&&invNova>0?falta/invNova:null):roasMeta,invAjuste:invAjustado(p,i)!=null,invRot:E&&!fw?'':invRotulo(p,i),cac,conv:cT});
   }
   return out;
 }
@@ -1364,7 +1377,7 @@ function deLinha(r){
     baseline:{fat:num(r.base_faturamento),vendas:num(r.base_vendas),leads:num(r.base_leads),inv:num(r.base_investimento),ticket:num(r.base_ticket)},
     /* projetos antigos com recompra preenchida e sem modelo gravado seguem como recompra */
     modelo:r.modelo_receita==='recorrente'?'recorrente':r.modelo_receita==='recompra'||num(r.recompra_pct)>0?'recompra':'',
-    meta:{fat:num(r.meta_faturamento_m3),fat6:num(r.meta_faturamento_m6),ticket:num(r.ticket_alvo),cpl:num(r.cpl_alvo),roas:num(r.roas_alvo),tResp:num(r.tempo_resposta_alvo_min)||15,conv,
+    meta:{fat:num(r.meta_faturamento_m3),fat6:num(r.meta_faturamento_m6),ticket:num(r.ticket_alvo),cpl:num(r.cpl_alvo),roas:num(r.roas_alvo),inv:tipo==='ecommerce'?num(r.investimento_midia):null,tResp:num(r.tempo_resposta_alvo_min)||15,conv,
       recPct:pc(r.recompra_pct),recVezes:num(r.recompra_vezes_ano),midiaPct:pc(r.vendas_midia_pct),recMeses:num(r.recorrencia_meses),cancAno:pc(r.cancelamento_ano),expPct:pc(r.midia_expansao_pct)},
     adAccount:r.ad_accounts_id||'',auditorCliente:r.auditor_cliente||'',
     faseInicio:['otim','expa'].includes(r.fase_inicio)?r.fase_inicio:null,baseOrigem:r.base_origem||'',
@@ -1374,7 +1387,7 @@ function paraLinha(p){
   const n=v=>v==null||v===''||isNaN(+v)?null:+v,pos=v=>n(v)>0?n(v):null,ii=v=>n(v)!=null?Math.round(n(v)):null;
   const MR=p.modelo==='recorrente'?'recorrente':p.modelo==='recompra'?'recompra':null;
   /* só o modelo escolhido vai para o banco; o outro fica vazio, para não voltar sozinho */
-  return {cliente_id:+CLIENTE_ID,tipo:ecom(p)?'ecommerce':'leads',roas_alvo:pos(p.meta.roas),
+  return {cliente_id:+CLIENTE_ID,tipo:ecom(p)?'ecommerce':'leads',roas_alvo:pos(p.meta.roas),investimento_midia:ecom(p)?pos(p.meta.inv):null,
     recompra_pct:MR==='recompra'&&n(p.meta.recPct)!=null?Math.round(clamp(n(p.meta.recPct),0,100)*100)/10000:null,
     recompra_vezes_ano:MR==='recompra'&&n(p.meta.recVezes)>=1?clamp(n(p.meta.recVezes),1,52):null,
     modelo_receita:MR,base_ticket:pos(p.baseline.ticket),
@@ -1699,7 +1712,7 @@ const EXP_SUG=30;
 function novoProjeto(){
   const pr=presetPadrao('leads');
   return {id:null,tipo:'leads',cliente:CTX.cliente?CTX.cliente.cliente_nome||'':'',segmento:CTX.cliente?CTX.cliente.segmento||'':'',gestor:responsavel(),inicio:ymAdd(YM_HOJE,1),estendido:false,faseAtual:'diag',funil:pr.funil.slice(),
-    baseline:{fat:null,vendas:null,leads:null,inv:null,ticket:null},meta:{fat:null,fat6:null,ticket:null,cpl:null,roas:null,tResp:15,conv:pr.conv.slice(),recPct:null,recVezes:null,midiaPct:null,recMeses:null,cancAno:null,expPct:EXP_SUG},modelo:'',
+    baseline:{fat:null,vendas:null,leads:null,inv:null,ticket:null},meta:{fat:null,fat6:null,ticket:null,cpl:null,roas:null,inv:null,tResp:15,conv:pr.conv.slice(),recPct:null,recVezes:null,midiaPct:null,recMeses:null,cancAno:null,expPct:EXP_SUG},modelo:'',
     adAccount:'',auditorCliente:'',faseInicio:null,baseOrigem:'',metaMes:{},invMes:{},vendasLanc:{},ajustes:{},acoes:[],entregas:{},meses:{}};
 }
 
@@ -2017,7 +2030,7 @@ function midiaHTML(p,i,c,nec){
      kc({ico:'target',t:'Custo por lead',v:brl2(c.cpl),s:p.meta.cpl?'Alvo: '+brl2(p.meta.cpl):'',sm:true,f:foot(kC,false)});
   return '<section class="kpis m'+(ecom(p)?' k4':'')+'">'+fatHTML(p,i,c)+kInv+meio+
     kc({ico:'trend',t:'ROAS',v:x1(c.roas),s:nec&&nec.roas?'Plano: '+x1(nec.roas)+(nec.fw&&nec.roasMeta!=null&&Math.abs(nec.roasMeta-nec.roas)>=0.05?(nec.roasMeta>0.005?' · a meta pede '+x1(nec.roasMeta):' · meta já coberta'):''):'',sm:true,
-      f:[foot(kR,true),ecom(p)||c.rm==null?'':c.lanc?'vendas lançadas ÷ mídia':c.fecAj?'vendas do Auditor corrigidas ÷ mídia':'fechados × '+brl(ticketAlvo(p))+' ÷ mídia'].filter(Boolean).join(' · ')})+
+      f:[foot(kR,true),ecom(p)?(nec&&nec.fw?'faturamento da loja ÷ mídia':''):c.rm==null?'':c.lanc?'vendas lançadas ÷ mídia':c.fecAj?'vendas do Auditor corrigidas ÷ mídia':'fechados × '+brl(ticketAlvo(p))+' ÷ mídia'].filter(Boolean).join(' · ')})+
   '</section>';
 }
 /* faturamento do mês em destaque, com selo acima / na / abaixo da meta */
@@ -2334,7 +2347,7 @@ function montarCfg(){
         '<div class="rw">'+fld('cIni','Mês 1 (início das campanhas)','inicio','month')+
         '<label class="lf" for="cFi">Fase no mês 1<select id="cFi" data-f="faseInicio"><option value="">Estruturação (novo)</option><option value="otim">Otimização (já rodando)</option><option value="expa">Expansão (já rodando)</option></select></label>'+
         '<label class="lf" for="cFase">Fase atual<select id="cFase" data-f="faseAtual">'+FASES.map(f=>'<option value="'+f.key+'">'+f.nome+'</option>').join('')+'</select></label>'+'</div><div class="hint" id="cfgFase"></div></fieldset>'+
-      '<fieldset><legend>Ponto de partida</legend><div class="rw">'+fld('cBf','Faturamento por mês (R$)','baseline.fat','number','min="0"')+fld('cBv',E?'Pedidos por mês':'Vendas por mês','baseline.vendas','number','min="0"')+fld('cBt','Ticket médio atual (R$)','baseline.ticket','number','min="0" placeholder="em branco se não souber"')+(E?fld('cBi','Mídia por mês (R$)','baseline.inv','number','min="0"'):fld('cBl','Leads por mês','baseline.leads','number','min="0"'))+'</div><div class="hint" id="cfgBase"></div></fieldset>'+
+      '<fieldset><legend>Ponto de partida</legend><div class="rw">'+fld('cBf','Faturamento por mês (R$)','baseline.fat','number','min="0"')+fld('cBv',E?'Pedidos por mês':'Vendas por mês','baseline.vendas','number','min="0"')+fld('cBt','Ticket médio atual (R$)','baseline.ticket','number','min="0" placeholder="em branco se não souber"')+(E?fld('cBi','Mídia que já investe hoje (R$)','baseline.inv','number','min="0" placeholder="só se já anuncia"'):fld('cBl','Leads por mês','baseline.leads','number','min="0"'))+'</div><div class="hint" id="cfgBase"></div></fieldset>'+
       '<fieldset><legend>Como o cliente recebe</legend><div class="rw"><label class="lf" for="cMod">Receita dos clientes novos<select id="cMod" data-f="modelo"><option value="">Venda única</option><option value="recompra">Recompra (o cliente volta a comprar)</option><option value="recorrente">Mensalidade (escola, academia, clube)</option></select></label></div>'+
         '<div class="rw" data-mod="recompra">'+fld('cRp','Clientes novos que voltam a comprar (%)','meta.recPct','number','min="0" max="100" step="1" placeholder="0"')+
         fld('cRv','Compras por ano de quem volta, contando a 1ª','meta.recVezes','number','min="1" max="52" step="1" placeholder="1"')+'</div>'+
@@ -2343,9 +2356,9 @@ function montarCfg(){
         '<div class="rw">'+fld('cVm',(E?'Pedidos novos':'Vendas novas')+' que vêm da mídia (%)','meta.midiaPct','number','min="1" max="100" step="1" placeholder="100"')+'</div>'+
         '<div class="hint" id="cfgRec"></div></fieldset>'+
     '</div><div class="cfg-c">'+
-      '<fieldset><legend>'+(E?'Meta':'Meta e mídia')+'</legend><div class="rw rw-f">'+fld('cMf','Faturamento no mês 3 (R$)','meta.fat','number','min="0"')+fld('cM6','Faturamento no mês 6 (R$)','meta.fat6','number','min="0" placeholder="opcional"')+fld('cMt','Ticket médio alvo (R$)','meta.ticket','number','min="0"')+
-        (E?fld('cMo','ROAS alvo das vendas novas','meta.roas','number','min="0" step="0.1"'):fld('cMc','CPL alvo (R$)','meta.cpl','number','min="0" step="0.01"')+fld('cMi','Investimento em mídia por mês (R$)','baseline.inv','number','min="0"')+fld('cMx','Aumento na Expansão (%)','meta.expPct','number','placeholder="sem aumento"')+fld('cMr','Tempo de resposta alvo (min)','meta.tResp','number','min="1" max="1440" step="1"'))+'</div>'+
-        '<div class="hint">'+(E?'ROAS alvo é quanto as vendas novas da mídia faturam por real a mais investido: 4 quer dizer R$ 4 vendidos para cada R$ 1. ':'Leads do plano = investimento ÷ CPL alvo. Sem investimento, a tela calcula a mídia que a meta pede. ')+'A meta de cada mês sobe em linha reta do ponto de partida até a meta do mês 3. Sem meta do mês 6, a tela repete o crescimento dos 3 primeiros meses.</div>'+(E?'':'<div class="hint exp-h" id="cfgExp"></div>')+'</fieldset>'+
+      '<fieldset><legend>Meta e mídia</legend><div class="rw rw-f">'+fld('cMf','Faturamento no mês 3 (R$)','meta.fat','number','min="0"')+fld('cM6','Faturamento no mês 6 (R$)','meta.fat6','number','min="0" placeholder="opcional"')+fld('cMt','Ticket médio alvo (R$)','meta.ticket','number','min="0"')+
+        (E?fld('cMi','Quanto vamos investir por mês (R$)','meta.inv','number','min="0"')+fld('cMo','ROAS alvo das vendas novas','meta.roas','number','min="0" step="0.1"'):fld('cMc','CPL alvo (R$)','meta.cpl','number','min="0" step="0.01"')+fld('cMi','Investimento em mídia por mês (R$)','baseline.inv','number','min="0"')+fld('cMx','Aumento na Expansão (%)','meta.expPct','number','placeholder="sem aumento"')+fld('cMr','Tempo de resposta alvo (min)','meta.tResp','number','min="1" max="1440" step="1"'))+'</div>'+
+        '<div class="hint">'+(E?'Quanto vamos investir é o total de mídia por mês a partir de agora. ROAS alvo é quanto as vendas novas da mídia faturam por real a mais investido: 4 quer dizer R$ 4 vendidos para cada R$ 1. ':'Leads do plano = investimento ÷ CPL alvo. Sem investimento, a tela calcula a mídia que a meta pede. ')+'A meta de cada mês sobe em linha reta do ponto de partida até a meta do mês 3. Sem meta do mês 6, a tela repete o crescimento dos 3 primeiros meses.</div>'+(E?'<div class="hint exp-h" id="cfgInv"></div>':'<div class="hint exp-h" id="cfgExp"></div>')+'</fieldset>'+
       '<fieldset><legend>Funil e conversão alvo</legend><div class="rw"><label class="lf" for="cfgPreset">Modelo<select id="cfgPreset"><option value="">Personalizado</option>'+Object.keys(PR).map(k=>'<option value="'+k+'">'+PR[k].n+'</option>').join('')+'</select></label></div><div class="fe" id="cfgFunil"></div></fieldset>'+
     '</div></div><aside class="cfg-prev" id="cfgPrev"></aside></div><div id="cfgTab"></div></div>'+
     '<div class="dlg-f"><span class="grow"></span><button type="button" class="btn ghost" data-act="fechar">Cancelar</button><button type="button" class="btn" data-act="salvarCfg">'+(CFG_NOVO?'Criar projeto':'Salvar')+'</button></div></form>';
@@ -2366,6 +2379,9 @@ function ajustarModelo(){
 function trocarTipo(v){
   const tipo=v==='ecommerce'?'ecommerce':'leads';if(tipo===CFG.tipo)return;
   CFG.tipo=tipo;
+  /* o investimento digitado acompanha a troca; a mídia que o cliente já gasta hoje só existe no e-commerce */
+  if(tipo==='ecommerce'){CFG.meta.inv=CFG.baseline.inv;CFG.baseline.inv=CFG._midiaHoje!=null?CFG._midiaHoje:null;}
+  else{CFG._midiaHoje=CFG.baseline.inv;CFG.baseline.inv=CFG.meta.inv;CFG.meta.inv=null;}
   const pr=presetPadrao(tipo);CFG.funil=pr.funil.slice();CFG.meta.conv=pr.conv.slice();
   montarCfg();$('#cTipo').focus();
 }
@@ -2389,9 +2405,10 @@ function renderCfgPrev(){
     :!T0?'Informe a mensalidade para ver quanto cada cliente novo vale no contrato. '
     :'Cada cliente novo paga <b>'+brl(T0)+'</b> por mês e fica em média <b>'+dec(rr.fica,1)+' meses</b> ('+rr.meses+' de contrato'+(rr.canc>0?', com '+pct1(rr.canc)+' de cancelamento ao ano':'')+'). As mensalidades dos clientes novos somam no que já entra nos meses seguintes. No contrato, cada cliente novo vale <b>'+brl(T0*rr.fica)+'</b> (LTV). ';
   $('#cfgBase').innerHTML=(tb?(R?'Mensalidade':'Ticket')+' atual: <b>'+brl(tb)+'</b>'+(num(p.baseline.ticket)>0?'':' (faturamento ÷ '+V.vendasMin+')')+(!E&&p.baseline.leads>0&&p.baseline.vendas>0?' · lead → venda: <b>'+pct(p.baseline.vendas/p.baseline.leads)+'</b>':''):R?'<span style="color:var(--warn)">Informe a mensalidade média atual: faturamento ÷ vendas novas não dá a mensalidade de quem cobra todo mês.</span>':'Sem o ticket atual, a tela calcula faturamento ÷ '+V.vendasMin+'.')+
-    (E&&B>0&&!(p.baseline.inv>0)?'<br><span style="color:var(--warn)">Sem a mídia de hoje, o plano supõe que os '+brlC(B)+' que já entram não dependem de mídia.</span>':'');
+    (E&&B>0?'<br>'+(p.baseline.inv>0?'Os '+brl(p.baseline.inv)+' de mídia de hoje já fazem parte dos '+brlC(B)+' que entram: só o que passar disso traz pedidos novos.':'Sem mídia de hoje: o plano considera que os '+brlC(B)+' que já entram não vêm de anúncio.'):'');
+  invDica(p);
   /* com investimento (leads), todas as vendas novas do plano vêm da mídia: o campo de vendas da mídia some */
-  const FW=!E&&num(p.baseline.inv)>0&&num(p.meta.cpl)>0,vmEl=dlg.querySelector('#cVm');
+  const FW=invBase(p)>0&&num(E?p.meta.roas:p.meta.cpl)>0,vmEl=dlg.querySelector('#cVm');
   if(vmEl&&vmEl.closest('.rw'))vmEl.closest('.rw').hidden=FW;
   if(rh)rh.innerHTML=(R?recTxt:p.modelo!=='recompra'?'':rc?'<b>'+pct(rc.pct,0)+'</b> dos clientes novos compram de novo a cada <b>'+fmtIntervalo(rc.n)+'</b> ('+dec(rc.n,rc.n%1?1:0)+' compras no ano, contando a 1ª). A recompra entra na meta dos meses seguintes e diminui as vendas novas pedidas. '
       :num(p.meta.recPct)>0?'Informe quantas vezes por ano quem volta compra (2 ou mais) para a recompra entrar no plano. '
@@ -2411,21 +2428,22 @@ function renderCfgPrev(){
   const r1=cac?T/cac:null,r12=cac?T*(1+(rc?rc.pct*voltasNoAno(rc.n):0))/cac:null;
   let h='<h3>Os números que buscaremos no mês 3</h3><div class="pv-big">'+brlC(p.meta.fat)+'</div>'+
     '<div class="pv-sub">'+ymLongo(ymAdd(ini,2))+(cresc!=null?' · '+(cresc>=0?'+':'')+pct(cresc,0):'')+(p.estendido?' · mês 6: '+brlC(meta6(p)):'')+'</div>';
-  if(!E){
-    /* leads: já entra (com as mensalidades acumuladas) + vendas novas da mídia = projeção, comparada com a meta */
+  if(!E||nec.fw){
+    /* já entra (com as mensalidades acumuladas) + vendas novas da mídia = projeção, comparada com a meta */
     const je=jaEntra(p,nec),g=nec.proj-nec.fat,kv=(a,b)=>'<div class="pv-kv"><span>'+a+'</span><span>'+b+'</span></div>';
     h+=kv('Já entra'+(R&&nec.rec>0.5?'<small>'+brlC(nec.base)+' de hoje + '+brlC(nec.rec)+' dos clientes novos dos meses 1 e 2</small>':''),brlC(je))+
       (rc?kv('Recompra',nec.rec>0.5?brlC(nec.rec):'começa no mês '+(1+Math.max(1,Math.round(12/rc.n)))):'')+
-      kv('Vendas novas',int(nec.novos)+' · '+brlC(nec.novas))+
+      kv(E?'Pedidos novos da mídia':'Vendas novas',int(nec.novos)+' · '+brlC(nec.novas))+
       (nec.fw?kv('Projeção do mês<small class="'+(g<-0.5?'neg-t':'pos-t')+'">'+(Math.abs(g)<0.5?'na meta':g>0?brlC(g)+' acima da meta':'faltam '+brlC(-g)+' para a meta')+'</small>',brlC(nec.proj))
         :s<1?kv('Vindas da mídia',int(nec.vendasMidia)+' · '+brlC(nec.novasMidia)):'')+
-      '<div class="pv-sec">'+(nec.fw?'Funil da mídia':'Funil das vendas novas da mídia')+'</div>'+
+      '<div class="pv-sec">'+(E?V.funil:nec.fw?'Funil da mídia':'Funil das vendas novas da mídia')+'</div>'+
       '<div class="pv-fun">'+p.funil.map((nm,k)=>'<div class="pv-row"><div class="pv-bar" style="width:'+Math.max(34,nec.etapas[k]/max*100)+'%">'+esc(nm)+'</div><div class="pv-n">'+int(nec.etapas[k])+'</div></div>').join('')+'</div>'+
       kv(V.conv,pct(nec.conv))+kv(R?'Mensalidade':'Ticket',brl(T))+
-      kv(nec.fw?'Investimento em mídia'+(nec.invRot!=='investimento'?'<small>'+nec.invRot+'</small>':''):'Mídia que a meta pede',nec.inv!=null?brl(nec.inv):'informe o CPL')+
-      (nec.fw?kv('Leads','= '+brl(nec.inv)+' ÷ '+brl2(nec.cpl)):'')+
-      (nec.fw&&g<-0.5?kv('Mídia para bater a meta'+(maisQueBase(p,nec.invMeta)?'<small>'+maisQueBase(p,nec.invMeta)+' sobre '+brl(p.baseline.inv)+'</small>':''),brl(nec.invMeta)):'')+
-      kv('ROAS do plano<small>só o que vem da mídia: '+brlC(nec.novasMidia)+' ÷ '+brlC(nec.inv||0)+(nec.fw&&nec.roasMeta!=null?' · a meta pede '+(nec.roasMeta>0.005?x1(nec.roasMeta):'0x, já coberta'):'')+'</small>',nec.roas?x1(nec.roas):'—');
+      kv(nec.fw?(E?'Quanto vamos investir':'Investimento em mídia')+(nec.invRot!=='investimento'?'<small>'+nec.invRot+'</small>':'')+(nec.baseInv>0?'<small>'+brl(nec.invNova)+' a mais que hoje</small>':''):'Mídia que a meta pede',nec.inv!=null?brl(nec.inv):'informe o CPL')+
+      (nec.fw&&!E?kv('Leads','= '+brl(nec.inv)+' ÷ '+brl2(nec.cpl)):'')+
+      (nec.fw&&g<-0.5?kv('Mídia para bater a meta'+(maisQueBase(p,nec.invMeta)?'<small>'+maisQueBase(p,nec.invMeta)+' sobre '+brl(invBase(p))+'</small>':''),brl(nec.invMeta)):'')+
+      (E?kv('ROAS do plano<small>'+(nec.roasMid?'só o que vem da mídia: '+brlC(nec.novasMidia)+' ÷ '+brlC(nec.invNova):'sem mídia a mais que hoje')+(nec.roasMidMeta!=null?' · a meta pede '+(nec.roasMidMeta>0.005?x1(nec.roasMidMeta):'0x, já coberta'):'')+'</small>',nec.roasMid?x1(nec.roasMid):'—')
+      :kv('ROAS do plano<small>só o que vem da mídia: '+brlC(nec.novasMidia)+' ÷ '+brlC(nec.inv||0)+(nec.fw&&nec.roasMeta!=null?' · a meta pede '+(nec.roasMeta>0.005?x1(nec.roasMeta):'0x, já coberta'):'')+'</small>',nec.roas?x1(nec.roas):'—'));
   } else h+=
     '<div class="pv-kv"><span>Já entra</span><span>'+brlC(nec.base)+'</span></div>'+
     (rc||rr?'<div class="pv-kv"><span>'+recNome(p)+'</span><span>'+(nec.rec>0.5?brlC(nec.rec):rc?'começa no mês '+(1+Math.max(1,Math.round(12/rc.n))):'a partir do mês 2')+'</span></div>':'')+
@@ -2444,17 +2462,19 @@ function renderCfgPrev(){
   const add=(nome,hoje,alvo,fmt,ruim)=>{if(hoje!=null&&isFinite(hoje)&&alvo!=null&&isFinite(alvo))cmp.push({nome,hoje:fmt(hoje),alvo:fmt(alvo),ruim:ruim(hoje,alvo)});};
   /* 'oti' = alvo bem melhor que hoje (plano otimista); 'pes' = bem pior (plano pede mais mídia do que hoje indica) */
   const lado=(r,o,q)=>r>o?'oti':r<q?'pes':false;
-  if(E){if(bInv>0&&B>0)add('ROAS',B/bInv,p.meta.roas>0?p.meta.roas:null,x1,(a,b)=>lado(b/a,1.15,0.6));}
+  /* com o investimento preenchido, hoje e plano usam a mesma conta (loja toda ÷ mídia toda): o ROAS alvo é só dos pedidos novos e pareceria pior */
+  if(E&&nec.fw){if(bInv>0&&B>0)add('ROAS da loja toda',B/bInv,nec.roas,x1,(a,b)=>b/a>1.15?'oti':false);}
+  else if(E){if(bInv>0&&B>0)add('ROAS',B/bInv,p.meta.roas>0?p.meta.roas:null,x1,(a,b)=>lado(b/a,1.15,0.6));}
   else {
     /* leads: a mídia do formulário é o investimento do plano, então não há CPL de hoje para comparar */
     if(bLe>0&&bVe>0)add(V.conv,bVe/bLe,nec.conv,pct1,(a,b)=>lado(b/a,1.25,0.8));
   }
   if(tb)add(R?'Mensalidade':'Ticket',tb,T,brl,(a,b)=>lado(b/a,1.2,0.8));
-  if(E&&bInv>0&&bVe>0)add('Custo por pedido',bInv/bVe,cac,brl,(a,b)=>lado(a/b,1.33,0.75));
+  if(E&&bInv>0&&bVe>0)add('Custo por pedido',bInv/bVe,nec.fw?nec.inv/nec.vendas:cac,brl,(a,b)=>nec.fw?(a/b>1.33?'oti':false):lado(a/b,1.33,0.75));
   if(cmp.length){
     h+='<div class="pv-sec">Hoje × plano</div><div class="pv-cmp"><span class="h"></span><span class="h">Hoje</span><span class="h">Plano</span>'+
       cmp.map(x=>'<span>'+x.nome+'</span><span>'+x.hoje+'</span><span'+(x.ruim?' class="w" title="'+(x.ruim==='oti'?'Bem melhor que hoje':'Bem pior que hoje')+'"':'')+'>'+(x.ruim?'! ':'')+x.alvo+'</span>').join('')+'</div>'+
-      (cmp.some(x=>x.ruim==='oti')?'<div class="hint" style="color:var(--warn)">'+(E&&cmp[0].nome==='ROAS'&&cmp[0].ruim==='oti'?'Mídia nova costuma render menos que a média de hoje. ':'')+'Alvo bem melhor que hoje deixa o plano otimista: a mídia pedida pode não bastar. Confirme com o cliente ou ajuste o alvo.</div>':'')+
+      (cmp.some(x=>x.ruim==='oti')?'<div class="hint" style="color:var(--warn)">'+(E&&cmp[0].nome==='ROAS'&&cmp[0].ruim==='oti'?'Mídia nova costuma render menos que a média de hoje. ':'')+(E?cmp.filter(x=>x.ruim==='oti').map(x=>x.nome).join(' e ')+' do plano bem melhor que hoje deixa a conta otimista: '+(nec.fw?'a projeção pode não se confirmar.':'a mídia pedida pode não bastar.'):'Alvo bem melhor que hoje deixa o plano otimista: a mídia pedida pode não bastar.')+' Confirme com o cliente ou ajuste o alvo.</div>':'')+
       (cmp.some(x=>x.ruim==='pes')?'<div class="hint" style="color:var(--warn)">Alvo bem pior que hoje faz o plano pedir mais mídia do que os números atuais indicam. '+(E?'Se a mídia de hoje já traz essas vendas':'Se as vendas de hoje vêm dos leads')+', aproxime o alvo do número de hoje.</div>':'');
   } else h+='<div class="hint">Com a mídia, '+V.topoMin+' e '+V.vendasMin+' de hoje no ponto de partida, a tela compara o plano com os números atuais.</div>';
   box.innerHTML=h;
@@ -2462,16 +2482,17 @@ function renderCfgPrev(){
   /* plano mês a mês em forma de conta: meta = já entra + recompra + vendas novas; mídia do mês = mídia de hoje + mídia nova */
   let tr='';const li=S[clamp(PLANO_LINHA,0,n-1)]?clamp(PLANO_LINHA,0,n-1):0;
   const mesTd=i=>'<td><button type="button" class="lnk" data-act="planoLinha" data-i="'+i+'" aria-pressed="'+(i===li)+'">Mês '+(i+1)+'</button><small>'+ymCurto(ymAdd(ini,i))+' · '+FASES[faseIdxDoMes(p,i)].nome+'</small></td>';
-  /* leads: projeção = já entra (+ recompra) + vendas novas; a mídia do mês é o investimento (ou o que a meta pede, sem investimento) */
-  if(!E)for(let i=0;i<n;i++){const x=S[i];if(!x)continue;const je=jaEntra(p,x),g=x.proj-x.fat;
+  /* projeção = já entra (+ recompra) + vendas novas; a mídia do mês é o investimento (ou o que a meta pede, sem investimento) */
+  const PJ=!E||S.slice(0,n).some(x=>x&&x.fw);
+  if(PJ)for(let i=0;i<n;i++){const x=S[i];if(!x)continue;const je=jaEntra(p,x),g=x.proj-x.fat;
     tr+='<tr data-act="planoLinha" data-i="'+i+'"'+(i===li?' class="sel"':'')+'>'+mesTd(i)+
       '<td><b>'+brlC(x.fat)+'</b>'+(p.metaMes&&p.metaMes[ymAdd(ini,i)]>0?'<small>ajustada</small>':'')+'</td>'+
       '<td>'+brlC(je)+(R&&x.rec>0.5?'<small>'+brlC(x.base)+' + '+brlC(x.rec)+'<br>de clientes novos</small>':'')+'</td>'+
       (rc?'<td>'+(x.rec>0.5?brlC(x.rec):'—')+'</td>':'')+
-      '<td>'+(x.novas>0.5?brlC(x.novas)+'<small>'+int(x.novos)+' × '+brl(x.ticket)+(!x.fw&&s<1?' · '+pct(s,0)+' da mídia':'')+'</small>':'—<small>meta já coberta</small>')+'</td>'+
+      '<td>'+(x.novas>0.5?brlC(x.novas)+'<small>'+int(x.novos)+' × '+brl(x.ticket)+(!x.fw&&s<1?' · '+pct(s,0)+' da mídia':'')+'</small>':'—<small>'+(E&&x.fw?'sem mídia a mais':'meta já coberta')+'</small>')+'</td>'+
       '<td><b>'+brlC(x.fw?x.proj:Math.max(x.fat,je+(R?0:x.rec)))+'</b><small>'+(!x.fw?'fecha a meta':Math.abs(g)<0.5?'na meta':g>0?'<span class="pos-t">+'+brlC(g)+'</span> sobre a meta':'<span class="neg-t">−'+brlC(-g)+'</span> da meta')+'</small></td>'+
-      '<td><b>'+(x.inv!=null?brlC(x.inv):'—')+'</b><small>'+(x.inv==null?'informe o CPL':(x.fw?x.invRot+(g<-0.5?' · meta pede '+brlC(x.invMeta):''):'o que a meta pede')+(x.roas?(x.fw?'<br>':' · ')+'ROAS '+x1(x.roas)+(x.fw&&x.roasMeta!=null&&Math.abs(x.roasMeta-x.roas)>=0.05?(x.roasMeta>0.005?' · meta pede '+x1(x.roasMeta):' · meta já coberta'):''):''))+'</small></td>'+
-      '<td>'+int(x.leads)+'<small>'+(x.inv!=null&&x.cpl?brlC(x.inv)+' ÷ '+brl2(x.cpl):'')+'</small></td></tr>';}
+      '<td><b>'+(x.inv!=null?brlC(x.inv):'—')+'</b><small>'+(x.inv==null?'informe o '+(E?'ROAS':'CPL'):(x.fw?x.invRot+(g<-0.5?' · meta pede '+brlC(x.invMeta):''):'o que a meta pede')+(x.roasMid?(x.fw?'<br>':' · ')+'ROAS '+x1(x.roasMid)+(x.fw&&x.roasMidMeta!=null&&Math.abs(x.roasMidMeta-x.roasMid)>=0.05?(x.roasMidMeta>0.005?' · meta pede '+x1(x.roasMidMeta):' · meta já coberta'):''):''))+'</small></td>'+
+      '<td>'+int(x.leads)+'<small>'+(E?'para '+int(x.vendas)+' pedidos':x.inv!=null&&x.cpl?brlC(x.inv)+' ÷ '+brl2(x.cpl):'')+'</small></td></tr>';}
   else for(let i=0;i<n;i++){const x=S[i];if(!x)continue;
     tr+='<tr data-act="planoLinha" data-i="'+i+'"'+(i===li?' class="sel"':'')+'><td><button type="button" class="lnk" data-act="planoLinha" data-i="'+i+'" aria-pressed="'+(i===li)+'">Mês '+(i+1)+'</button><small>'+ymCurto(ymAdd(ini,i))+' · '+FASES[faseIdxDoMes(p,i)].nome+'</small></td>'+
       '<td><b>'+brlC(x.fat)+'</b></td><td>'+brlC(x.base)+'</td><td>'+(x.rec>0.5?brlC(x.rec):'—')+'</td>'+
@@ -2482,21 +2503,30 @@ function renderCfgPrev(){
   const notas=[],sob=S.slice(0,n).findIndex(x=>x&&x.sobra>0.5);
   if(sob>=0)notas.push('No mês '+(sob+1)+', o que já entra e '+(R?'as mensalidades':'a recompra')+' já cobrem a meta: o plano não pede vendas novas.');
   if(rc){const pr=S.slice(0,n).findIndex(x=>x&&x.rec>0.5);if(pr<0)notas.push('A 1ª recompra dos clientes do mês 1 cai no mês '+(1+Math.max(1,Math.round(12/rc.n)))+', depois do período '+(p.estendido?'do projeto':'de 3 meses')+'.');}
-  const ymL=ymAdd(ini,li),aM=p.metaMes&&p.metaMes[ymL]>0?p.metaMes[ymL]:null,aI=!E&&p.invMes&&p.invMes[ymL]!=null?p.invMes[ymL]:null,mAuto=metaAuto(p,li),bI0=invAuto(p,li);
+  const ymL=ymAdd(ini,li),aM=p.metaMes&&p.metaMes[ymL]>0?p.metaMes[ymL]:null,aI=p.invMes&&p.invMes[ymL]!=null?p.invMes[ymL]:null,mAuto=metaAuto(p,li),bI0=invAuto(p,li),ajI=PJ||invBase(p)>0||aI!=null;
   const aj='<div class="aj-mes"><span>Ajustar o mês '+(li+1)+' ('+ymCurto(ymL)+'): vazio segue o projeto</span>'+
     '<label class="lf">Meta do mês (R$)<input type="text" inputmode="decimal" data-aj="meta" data-ym="'+ymL+'" value="'+(aM!=null?fmtIn(aM):'')+'" placeholder="'+(mAuto!=null?fmtIn(Math.round(mAuto)):'')+'"></label>'+
-    (E?'':'<label class="lf">Mídia do mês (R$)<input type="text" inputmode="decimal" data-aj="inv" data-ym="'+ymL+'" value="'+(aI!=null?fmtIn(aI):'')+'" placeholder="'+(bI0>0?fmtIn(bI0):'')+'"></label>')+
+    (!ajI?'':'<label class="lf">Mídia do mês (R$)<input type="text" inputmode="decimal" data-aj="inv" data-ym="'+ymL+'" value="'+(aI!=null?fmtIn(aI):'')+'" placeholder="'+(bI0>0?fmtIn(bI0):'')+'"></label>')+
     (aM!=null||aI!=null?'<button type="button" class="lnk" data-act="ajLimpar" data-ym="'+ymL+'">voltar ao automático</button>':'')+'</div>';
-  notas.push('Para mudar a meta'+(E?'':' ou a mídia')+' de um mês, clique no mês e ajuste logo abaixo da tabela.');
+  notas.push('Para mudar a meta'+(!ajI?'':' ou a mídia')+' de um mês, clique no mês e ajuste logo abaixo da tabela.');
   const op=o=>'<i class="op">'+o+'</i>';
   tab.innerHTML='<fieldset class="cfg-tab"><legend>Plano mês a mês</legend><div style="overflow-x:auto"><table><thead>'+
-    (E?'<tr class="grp"><th></th><th colspan="4">Faturamento do mês</th><th colspan="2">Mídia</th><th>Site</th></tr><tr>'+
+    (!PJ?'<tr class="grp"><th></th><th colspan="4">Faturamento do mês</th><th colspan="2">Mídia</th><th>Site</th></tr><tr>'+
     ['Mês','Meta',op('=')+'Já entra',op('+')+recNome(p),op('+')+'Pedidos novos','Mídia nova','Mídia do mês','Visitas site'].map(c=>'<th>'+c+'</th>').join('')
-    :'<tr class="grp"><th></th><th colspan="'+(rc?5:4)+'">Faturamento do mês</th><th>Mídia</th><th>Leads</th></tr><tr>'+
-    ['Mês','Meta','Já entra'].concat(rc?[op('+')+'Recompra']:[],[op('+')+'Vendas novas',op('=')+'Projeção','Mídia do mês','Leads do mês']).map(c=>'<th>'+c+'</th>').join(''))+
+    :'<tr class="grp"><th></th><th colspan="'+(rc?5:4)+'">Faturamento do mês</th><th>Mídia</th><th>'+(E?'Site':'Leads')+'</th></tr><tr>'+
+    ['Mês','Meta','Já entra'].concat(rc?[op('+')+'Recompra']:[],[op('+')+(E?'Pedidos novos':'Vendas novas'),op('=')+'Projeção','Mídia do mês',E?'Visitas site':'Leads do mês']).map(c=>'<th>'+c+'</th>').join(''))+
     '</tr></thead><tbody>'+tr+'</tbody></table></div>'+aj+
     '<div class="plano-ler"><span>Como ler o mês '+(li+1)+'</span>'+planoFrase(p,S[li])+'</div>'+
     '<div class="hint">Clique em um mês da tabela para ler a conta dele. '+notas.join(' ')+'</div></fieldset>';
+}
+/* e-commerce: o que o investimento digitado traz de pedidos novos por mês */
+function invDica(p){
+  const el=$('#cfgInv');if(!el)return;
+  const v=invBase(p),h=num(p.baseline.inv)>0?num(p.baseline.inv):0,r=num(p.meta.roas);
+  el.innerHTML=!(v>0)?'<b>Sem o investimento,</b> a tela calcula a mídia que a meta pede.'
+    :h>0&&v<=h?'<span style="color:var(--warn)">'+brl(v)+' não passa dos '+brl(h)+' que o cliente já investe hoje, então o plano não traz pedidos novos. Coloque o total por mês, já com o que ele gasta hoje.</span>'
+    :!(r>0)?'Informe o ROAS alvo para ver quanto esse investimento traz.'
+    :(h>0?'<b>'+brl(v-h)+'</b> a mais que hoje':'<b>'+brl(v)+'</b>')+' × ROAS '+roasTxt(r)+' = <b>'+brl((v-h)*r)+'</b> em pedidos novos por mês.';
 }
 /* o que o aumento da Expansão faz no plano, ao lado do que a meta pede */
 function expDica(p){
@@ -2537,7 +2567,7 @@ async function salvarCfg(){
         m.f=c.funil.map((nm,k)=>{if(k===0)return mudouTipo?null:f[0];if(k===nL-1)return f[oL-1];const j=o.indexOf(nm);return !mudouTipo&&j>0&&j<oL-1?f[j]:null;});mesesFunil.push(ym);});
     }
     const mudouLig=c._ligOrig!==ligKey(c);
-    delete c._funilOrig;delete c._ligOrig;delete c._tipoOrig;
+    delete c._funilOrig;delete c._ligOrig;delete c._tipoOrig;delete c._midiaHoje;
     const linha=paraLinha(c);
     /* meses com meta ou mídia ajustadas na tabela do plano */
     const P0=CFG_NOVO?null:proj(),dif=(a,b)=>JSON.stringify(a==null?null:a)!==JSON.stringify(b==null?null:b);
