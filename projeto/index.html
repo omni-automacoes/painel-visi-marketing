@@ -406,6 +406,7 @@ svg text{font-family:var(--font)}
 .ac-l.feita .ac-r{color:var(--muted)}
 .ac-vz{font-size:14px;color:var(--muted);margin-top:12px}
 .ac-f{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
+.ac-vz+.ac-f{margin-top:16px}
 .ac-sug{list-style:none;margin:12px 0 0;padding:4px 18px;border-radius:16px;background:var(--card2)}
 .ac-sug li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 20px;align-items:center;padding:12px 0;font-size:14px;color:var(--text2)}
 .ac-sug li+li{border-top:1px solid var(--line2)}
@@ -1782,7 +1783,7 @@ function acoesHTML(p){
     '<span class="grow"></span><button type="button" class="btn ghost so-gestor" data-act="novaAcao">+ Nova ação</button></div>';
   if(p.acoesErro)h+='<p class="ac-vz so-gestor" style="color:var(--warn)">Não deu para ler as ações agora. O resto da tela está normal.</p>';
   if(tot)h+='<ul class="ac-u">'+ab.concat(sem).map(acaoLinha).join('')+'</ul>';
-  else if(!p.acoesErro)h+='<p class="ac-vz">Nenhuma ação aberta. Crie a primeira ou use <b>+ Virar ação</b> nos alertas do mês e nos pontos do Auditor.</p>';
+  else if(!p.acoesErro)h+='<p class="ac-vz">Nenhuma ação aberta. Crie a primeira ou use <b>+ Virar ação</b> nos alertas do mês'+(ecom(p)?'':' e nos pontos do Auditor')+'.</p>';
   /* sugestões da IA do Dash e o que já foi concluído ficam recolhidos */
   const D=CTX.dashIA||{it:[]},ord=x=>(PRIO[x.pr]||PRIO.media)[2],usadas=new Set((p.acoes||[]).map(a=>a.ref)),sug=(D.it||[]).filter(x=>!usadas.has('dash:'+x.id)).sort((a,b)=>ord(a)-ord(b));
   const f=[sug.length?'<button type="button" class="lnk" data-act="acSug" aria-expanded="'+S.acSug+'">'+(S.acSug?'Esconder':'Ver '+int(sug.length))+(sug.length>1?' sugestões':' sugestão')+' da IA do Dash</button>':'',
