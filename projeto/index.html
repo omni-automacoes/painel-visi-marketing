@@ -206,6 +206,19 @@ svg text{font-family:var(--font)}
 .call h3{font-size:16.5px;font-weight:800;letter-spacing:-.01em;line-height:1.3}
 .call p{font-size:13.5px;color:var(--text2)}
 .call .acao{display:flex;gap:8px;margin-top:8px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--text)}
+.mid-al{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:20px 36px;align-items:center;margin-top:20px}
+.mid-al .ma-t{display:flex;flex-direction:column;gap:6px;min-width:0}
+.mid-al .ch{margin-bottom:4px}
+.mid-al h3{font-size:19px}
+.mid-al p{font-size:14.5px;line-height:1.55}
+.mid-al .acao{font-size:14.5px;font-weight:600}
+.ma-b{display:grid;gap:14px}
+.ma-r{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:baseline;font-size:13.5px;color:var(--text2)}
+.ma-r b{font-size:18px;font-weight:800;color:var(--text)}
+.ma-r i{grid-column:1/-1;height:8px;border-radius:99px;background:var(--card2);overflow:hidden}
+.ma-r em{display:block;height:100%;border-radius:99px;background:var(--muted)}
+.ma-r.at b{color:var(--sc)} .ma-r.at em{background:var(--sc)}
+@media (max-width:860px){.mid-al{grid-template-columns:minmax(0,1fr)}}
 .call .acao::before{content:"→";color:var(--accent);font-weight:800}
 .kpis.m{margin-top:20px}
 .duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:20px}
@@ -575,6 +588,9 @@ legend{padding:0 6px;font-weight:700;font-size:13.5px}
 .rec-op button{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--text);font:inherit;font-weight:600;cursor:pointer}
 .rec-op button:hover,.rec-op button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 .pl-res{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:12px;padding:12px 16px;border-radius:14px;background:var(--card2);font-size:14px;line-height:1.55;color:var(--text2)}
+.pl-res.al{border:1px solid color-mix(in srgb,var(--warn) 45%,transparent)}
+.pl-res strong{display:flex;align-items:center;gap:8px;margin-bottom:4px;color:var(--warn);font-size:1.08em}
+.pl-res strong .i{width:18px;height:18px;flex:none}
 .pl-res p{margin:0;flex:1 1 320px}
 .pl-res b:not([class]){color:var(--text)}
 .pl-res>div{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
@@ -1267,6 +1283,59 @@ function vendasNaMeta(p,c,g){
   if(g.b<L-1&&!sobra&&b>=MIN_CASOS)dep=c.fv/b;
   return {extra:(c.f[g.a]*g.alvo*dep-c.fv)/c.frac,sobra};
 }
+/* alerta de mídia: está faltando investir? São dois casos: o gasto até hoje está abaixo do plano, ou o plano tem menos mídia do que a meta pede.
+   Só recomenda aumentar quando o que já foi investido rende como o plano espera; senão, diz o que arrumar antes. Meta garantida no ritmo não gera alerta. */
+const MID_GASTO=.9,MID_PLANO=1.05,MID_DIA=5;
+function alertaMidia(p,i){
+  const M=metaPlanejada(p,i),nec=M?plano(p,i):null,ih=idxHoje(p),E=ecom(p),mes=ymNome(ymAdd(p.inicio,i));
+  if(!nec||nec.inv==null)return null;
+  const c=i>ih?null:calc(p,i),pede=nec.fw&&nec.invMeta>nec.inv*MID_PLANO&&nec.invMeta-nec.inv>=50?nec.invMeta:null;
+  if(i<ih&&!c)return null;
+  if(c&&c.fatProj!=null&&c.fatProj>=M)return null;
+  /* mês que ainda não começou, começo de mês ou sem leitura do gasto: só o plano contra a meta */
+  if(!c||c.inv==null||(c.parcial&&DIA<MID_DIA)){
+    if(!pede)return null;
+    return {nivel:'atencao',area:'Mídia',mid:true,titulo:'Falta mídia no plano de '+mes,
+      texto:'A meta de '+brlC(M)+' pede '+brl(pede)+' de mídia'+(E?(p.meta.roas>0?' (a ROAS '+roasTxt(p.meta.roas)+')':''):p.meta.cpl>0?' (com o lead a '+brl2(p.meta.cpl)+')':'')+' e o plano tem '+brl(nec.inv)+'. Assim, o mês fecha em '+brlC(nec.proj)+', '+brlC(M-nec.proj)+' abaixo da meta.',
+      acao:'Combinar com o cliente mais '+brl(pede-nec.inv)+' em '+mes+' ou rever a meta.',barras:[['No plano',nec.inv,true],['A meta pede',pede]]};
+  }
+  const fr=c.frac,hoje=nec.inv*fr,gasto=c.inv<hoje*MID_GASTO,alvo=pede||nec.inv,falta=alvo-c.inv/fr;
+  if((!gasto&&!pede)||falta<50)return null;
+  /* rende? leads: custo por lead e conversão; e-commerce: faturamento da loja contra o que o plano espera para a mídia que foi gasta */
+  const cT=nec.conv,temCv=!E&&c.convTotal!=null&&c.leads*cT>=3;const pa=c.parcial;let ruim='',porque='',perde='';
+  if(E){
+    const esp=Math.max(0,nec.base+nec.rec+(c.inv/fr-nec.baseInv)*(p.meta.roas||0));
+    if(c.fatProj!=null&&esp>0&&c.fatProj<esp*.95){ruim='retorno';porque=' Para o que foi investido, o plano esperava '+brlC(esp)+' no mês e '+(pa?'o ritmo da loja é ':'a loja fechou em ')+brlC(c.fatProj)+'.';}
+    else if(p.meta.roas>0)perde=' Por falta de verba, cerca de '+brlC(falta*p.meta.roas)+' em pedidos deixam de vir em '+mes+', pelo ROAS alvo.';
+  } else {
+    if(c.cpl!=null&&p.meta.cpl>0&&c.cpl>p.meta.cpl*1.1){ruim='cpl';porque=' O lead '+(pa?'está custando ':'custou ')+brl2(c.cpl)+', '+pct(c.cpl/p.meta.cpl-1,0)+' acima do alvo de '+brl2(p.meta.cpl)+': mais verba '+(pa?'agora sai':'teria saído')+' cara.';}
+    else if(temCv&&c.convTotal<cT*.85&&c.leads*(cT-c.convTotal)>=2){ruim='conversao';porque=' O custo por lead '+(pa?'está':'foi')+' bom, mas só '+pct1(c.convTotal)+' dos leads '+(pa?'viram':'viraram')+' venda (alvo '+pct1(cT)+').';}
+    if(!ruim&&c.cpl>0){
+      const l=falta/c.cpl,v=l*(temCv?c.convTotal:cT),T=nec.ticket;
+      perde=' Por falta de verba, cerca de '+int(l)+' leads'+(v>=.5?' e '+int(v)+(Math.round(v)===1?' venda':' vendas')+' (≈ '+brlC(Math.round(v)*T)+(recorrente(p)?' por mês':'')+')':'')+' deixam de vir em '+mes+'.';
+    }
+  }
+  const texto=(gasto?(c.parcial?'Até o dia '+DIA+', foram '+brl(c.inv)+' de '+brl(hoje)+(nec.fw?' planejados':' que a meta pede')+' ('+pct(c.inv/hoje,0)+').':'Foram '+brl(c.inv)+' de '+brl(hoje)+(nec.fw?' planejados':' que a meta pedia')+' ('+pct(c.inv/hoje,0)+').'):'')+
+    (pede?(gasto?' ':'')+'A meta de '+mes+(c.parcial?' pede ':' pedia ')+brl(pede)+' de mídia no mês e o plano '+(c.parcial?'tem ':'tinha ')+brl(nec.inv)+'.':'')+(c.parcial?perde:perde.replace('deixam','deixaram'))+porque;
+  let acao='';
+  /* mês que já passou só explica; no último dia do mês corrente ainda há o que fazer */
+  if(i<ih)acao='';
+  else if(ruim==='cpl')acao='Baixar o custo por lead para perto de '+brl2(p.meta.cpl)+' e depois completar a verba.';
+  else if(ruim==='conversao')acao='Melhorar a conversão de lead para venda e, junto, completar a verba.';
+  else if(ruim==='retorno')acao='Melhorar o retorno dos anúncios e do site e depois completar a verba.';
+  else {
+    const dl=DIAS_MES-DIA,pd=dl>0?(alvo-c.inv)/dl:null,hj=c.inv/DIA,px=i+1<nMeses(p)?plano(p,i+1):null;
+    if(dl>=7)acao=pd<=hj*3?'Subir a verba de '+brl(hj)+' para '+brl(pd)+' por dia até o fim do mês.':'Aumentar a verba em etapas: para completar o mês seriam '+brl(pd)+' por dia, e hoje são '+brl(hj)+'.';
+    else if(px&&px.inv!=null){
+      const ym=ymAdd(p.inicio,i+1),a=px.fw&&px.invMeta>px.inv*MID_PLANO?px.invMeta:px.inv;
+      acao=(dl<1?'O mês termina hoje':dl===1?'Falta 1 dia para o mês acabar':'Faltam '+dl+' dias para o mês acabar')+': já começar '+ymNome(ym)+' com '+brl(a/diasNoMes(ym))+' por dia ('+brl(a)+' no mês).';
+    } else acao='Já combinar com o cliente a verba do próximo mês.';
+  }
+  const TIT=pa?{cpl:', mas o custo por lead vem primeiro',conversao:', mas a conversão vem primeiro',retorno:', mas o retorno vem primeiro'}:{cpl:' e o custo por lead ficou alto',conversao:' e a conversão ficou baixa',retorno:' e o retorno ficou baixo'};
+  /* perto da meta (a tela já mostra Na meta) fica em atenção: ainda há venda a ganhar, mas o mês não está em risco */
+  return {nivel:!ruim&&falta/alvo>.25&&!(c.fatProj>=M*.95)?'critico':'atencao',area:'Mídia',mid:true,titulo:ruim?(c.parcial?'Falta mídia':'Faltou mídia')+TIT[ruim]:c.parcial?'Falta investir mais':'Faltou investir mais em '+mes,texto,acao,
+    barras:[[c.parcial?'Investido até hoje':'Investido',c.inv,true]].concat(nec.fw?[[c.parcial?'Planejado até hoje':'Planejado',hoje]]:[],pede||!nec.fw?[['A meta '+(c.parcial?'pede até hoje':'pedia'),(pede||nec.inv)*fr]]:[])};
+}
 /* leitura do mês: frases curtas, com a ação separada */
 function orientacoes(p,i){
   const out=[],ih=idxHoje(p),n=nMeses(p),fi=faseIdxDoMes(p,i),ym=ymAdd(p.inicio,i),E=ecom(p),V=VOC(p);
@@ -1278,6 +1347,8 @@ function orientacoes(p,i){
     add(i<ih?'critico':'atencao','Números','Lançar os números de '+ymNome(ym),'Sem números, o mês fica sem leitura.');
   } else {
     let comercialRuim=false;
+    /* o alerta de mídia tem faixa própria na tela e substitui os avisos de volume (leads e visitas abaixo do plano) */
+    const am=alertaMidia(p,i);
     const g=gargalo(etapas(p,c));
     if(g){
       comercialRuim=true;
@@ -1294,11 +1365,11 @@ function orientacoes(p,i){
         if(r<0.87){midiaRuim=true;add(r<0.74?'critico':'atencao','Mídia','ROAS '+pct(1-r,0)+' abaixo do plano',x1(c.roas)+' contra '+x1(ra)+' do plano.','Revisar criativos, públicos, catálogo e oferta antes de subir verba.');}
         else if(r<0.95){midiaRuim=true;if(expa)add('atencao','Mídia','ROAS caindo com a escala',x1(c.roas)+', '+pct(1-r,0)+' abaixo do plano.','Segurar o próximo aumento de verba.');}
       }
-      if(c.leads!=null&&c.leads<nec.leads*fr*0.85){
+      if(!am&&c.leads!=null&&c.leads<nec.leads*fr*0.85){
         midiaRuim=true;
         add('atencao','Mídia','Visitas abaixo do plano',int(c.leads)+' contra '+int(nec.leads*fr)+' previstas.',c.roas!=null&&ra&&c.roas>=ra*0.95?'O ROAS está saudável: dá para subir a verba.':'Melhorar o ROAS antes de subir verba.');
       }
-      if(!midiaRuim&&c.roas!=null&&ra&&(c.leads==null||c.leads>=nec.leads*fr*0.95))
+      if(!am&&!midiaRuim&&c.roas!=null&&ra&&(c.leads==null||c.leads>=nec.leads*fr*0.95))
         add('ok','Mídia','Mídia entregando o plano','ROAS '+x1(c.roas)+' (plano '+x1(ra)+')'+(c.leads!=null?', '+int(c.leads)+' visitas (plano '+int(nec.leads*fr)+')':'')+'.',comercialRuim?'O problema não está na mídia, está no site.':'');
     }
     if(nec&&!E){
@@ -1308,15 +1379,16 @@ function orientacoes(p,i){
         if(r>1.15){midiaRuim=true;add(r>1.35?'critico':'atencao','Mídia','CPL '+pct(r-1,0)+' acima do alvo',brl2(c.cpl)+' contra '+brl2(p.meta.cpl)+'.','Revisar criativos, públicos e oferta antes de subir verba.');}
         else if(r>1.05){midiaRuim=true;if(expa)add('atencao','Mídia','CPL subindo com a escala',brl2(c.cpl)+', '+pct(r-1,0)+' acima do alvo.','Segurar o próximo aumento de verba.');}
       }
-      if(c.leads!=null&&c.leads<nec.leads*fr*0.85){
+      if(!am&&c.leads!=null&&c.leads<nec.leads*fr*0.85){
         midiaRuim=true;
         const falta=nec.leads-c.leads/fr;
         if(c.cpl!=null&&c.cpl<=p.meta.cpl*1.1)add('atencao','Mídia','Faltam ~'+int(falta)+' leads no mês','O CPL está saudável.','Cerca de +'+brlC(falta*c.cpl)+' em mídia cobre o volume.');
         else add('atencao','Mídia','Leads abaixo do plano',int(c.leads)+' contra '+int(nec.leads*fr)+' previstos.','Baixar o CPL antes de subir verba.');
       }
-      if(!midiaRuim&&c.cpl!=null&&c.leads>=nec.leads*fr*0.95)
+      if(!am&&!midiaRuim&&c.cpl!=null&&c.leads>=nec.leads*fr*0.95)
         add('ok','Mídia','Mídia entregando o plano','CPL '+brl2(c.cpl)+' (alvo '+brl2(p.meta.cpl)+'), '+int(c.leads)+' leads (plano '+int(nec.leads*fr)+').',comercialRuim?'O problema não está na geração de demanda.':'');
     }
+    if(am)out.push(am);
     const tA=ticketAlvo(p);
     if(!recorrente(p)&&c.ticket&&tA&&c.ticket<tA*0.9)add('atencao','Oferta','Ticket abaixo do plano',brl(c.ticket)+' contra '+brl(tA)+'.',E?'Revisar kits, frete grátis por valor mínimo e upsell no carrinho.':'Revisar mix, upsell e condições.');
     /* atendimento e leads sem resposta só existem em projeto de leads (Auditor) */
@@ -1997,6 +2069,14 @@ function alertaAcaoHTML(p,ym,o){
   const ref=('tela:'+ym+':'+o.area+':'+o.titulo.replace(/\d.*$/,'').trim()).slice(0,200);
   return '<div class="call-b so-gestor">'+virarHTML(p,ref,'tela',o.titulo+': '+o.acao.charAt(0).toLowerCase()+o.acao.slice(1))+'</div>';
 }
+/* faixa do alerta de mídia: o que falta à esquerda, a comparação em barras à direita */
+function alertaMidiaHTML(p,ym,o){
+  if(!o)return '';
+  const mx=Math.max(1,...o.barras.map(b=>b[1]));
+  return '<section class="card call mid-al s-'+o.nivel+(o.nivel==='critico'?' dest':'')+'"><div class="ma-t"><div class="ch"><span class="sq st">'+ic('alert')+'</span><h3>'+esc(o.titulo)+'</h3></div><p>'+esc(o.texto)+'</p>'+
+    (o.acao?'<div class="acao">'+esc(o.acao)+'</div>':'')+alertaAcaoHTML(p,ym,o)+'</div>'+
+    '<div class="ma-b">'+o.barras.map(b=>'<div class="ma-r'+(b[2]?' at':'')+'"><span>'+b[0]+'</span><b>'+brl(b[1])+'</b><i><em style="width:'+clamp(b[1]/mx*100,2,100)+'%"></em></i></div>').join('')+'</div></section>';
+}
 function mesHTML(p,i){
   const n=nMeses(p),ym=ymAdd(p.inicio,i),fi=faseIdxDoMes(p,i),st=statusMes(p,i),ih=idxHoje(p),c=i<=ih?calc(p,i):null;
   const M=metaPlanejada(p,i),nec=M?plano(p,i):null;
@@ -2005,12 +2085,13 @@ function mesHTML(p,i){
     '<div><h2>Mês '+(i+1)+' · '+ymLongo(ym)+'</h2><div class="sub">'+FASES[fi].nome+(c&&c.parcial?' · parcial até o dia '+DIA:i>ih?' · previsto':'')+'</div></div></div>'+
     g+'<span class="grow"></span>'+(i>=ih&&temMeta(p)?'<button type="button" class="btn ghost so-gestor" data-act="ajustarPlano">Ajustar meta e mídia</button>':'')+(i<=ih?'<button type="button" class="btn so-gestor" data-act="lancar">'+ic('edit')+(c?'Editar números':'Lançar números')+'</button>':'')+'</div>';
   if(i>ih){
-    h+='<section class="card empty"><h3>Plano do mês '+(i+1)+'</h3>'+(nec?'<p class="frase">'+planoFrase(p,nec)+'</p>':'<p>O que a meta pede, calculado pelo funil.</p>')+(nec?needChips(p,nec,1):'<p>Defina a meta para ver o plano.</p>')+'</section>';
+    h+='<section class="card empty"><h3>Plano do mês '+(i+1)+'</h3>'+(nec?'<p class="frase">'+planoFrase(p,nec)+'</p>':'<p>O que a meta pede, calculado pelo funil.</p>')+(nec?needChips(p,nec,1):'<p>Defina a meta para ver o plano.</p>')+'</section>'+alertaMidiaHTML(p,ym,alertaMidia(p,i));
   } else if(!c){
     h+='<section class="card empty"><h3>Sem números de '+ymNome(ym)+'</h3><p>Lance investimento, funil e faturamento para a tela ler o mês.</p>'+(nec?needChips(p,nec,fracMes(p,i)):'')+'<button type="button" class="btn so-gestor" data-act="lancar">'+ic('edit')+'Lançar números</button></section>';
   } else {
     h+=midiaHTML(p,i,c,nec);
-    const ori=orientacoes(p,i).slice(0,3);
+    const todas=orientacoes(p,i),ori=todas.filter(o=>!o.mid).slice(0,3);
+    h+=alertaMidiaHTML(p,ym,todas.find(o=>o.mid));
     if(ori.length)h+='<section class="calls" style="margin-top:20px">'+ori.map((o,j)=>'<div class="card call s-'+o.nivel+(j===0&&o.nivel!=='ok'?' dest':'')+'"><div class="ch"><span class="sq st">'+ic(AREA_ICO[o.area]||NIV[o.nivel].ico)+'</span><span class="ar">'+esc(o.area)+'</span><span class="nv">'+NIV[o.nivel].l+'</span></div>'+
       '<h3>'+esc(o.titulo)+'</h3><p>'+esc(o.texto)+'</p>'+(o.acao?'<div class="acao">'+esc(o.acao)+'</div>':'')+alertaAcaoHTML(p,ym,o)+'</div>').join('')+'</section>';
     h+='<section class="duo">'+funilHTML(p,c,i)+difHTML(p,i,c)+'</section>';
@@ -2040,7 +2121,7 @@ function midiaHTML(p,i,c,nec){
   const d=dadosMes(p,i)||{},ga=d.auto&&d.auto.meta?d.auto.meta.gasto:null;
   const oInv=d.invOrigem==='meta'?'Da Meta':d.invOrigem==='manual-meta'?'<span style="color:var(--warn)">Digitado (Meta: '+brl(ga)+')</span> <button type="button" class="lnk so-gestor" data-act="invAuto">voltar à Meta</button>':'';
   const kInv=kc({ico:'dollar',t:'Investimento',v:brl(c.inv),s:nec&&nec.inv?'Plano'+sf+': '+brl(nec.inv*fr):'Sem plano de mídia',sm:true,
-    f:[pInv!=null?pct(pInv,0)+' do plano':c.inv==null?'Lance em Números do mês':'',oInv].filter(Boolean).join(' · ')});
+    f:[pInv!=null?(pInv<MID_GASTO?'<span class="dot s-'+(pInv<.75?'critico':'atencao')+'"></span>':'')+pct(pInv,0)+' do plano':c.inv==null?'Lance em Números do mês':'',oInv].filter(Boolean).join(' · ')});
   /* e-commerce: pedidos no lugar de leads e custo por lead; as visitas ficam no funil */
   const meio=ecom(p)
     ?kc({ico:'target',t:'Pedidos',v:int(c.vendas),s:nec?'Plano'+sf+': '+int(nec.vendas*fr):'',sm:true,f:foot(nec&&c.vendas!=null?nivelAlto(c.vendas/(nec.vendas*fr)):null,true)+(c.fMeta&&d.vendas!=null?' · loja (Dash)':'')})
@@ -2564,7 +2645,8 @@ function planoResumo(p,S,n){
   /* meses seguidos com a mesma mídia viram um trecho só: "R$ 3.900 do mês 3 ao 6" */
   X.forEach(x=>{const u=gr[gr.length-1];if(u&&Math.abs(u.v-x.inv)<0.5)u.b=x.i+1;else gr.push({v:x.inv,a:x.i+1,b:x.i+1});});
   const midia=gr.length===1?brl(gr[0].v)+' de mídia por mês':lst(gr.map((q,k)=>brl(q.v)+(k?'':' de mídia')+(q.a===q.b?' no mês '+q.a:q.b===q.a+1?' nos meses '+q.a+' e '+q.b:' do mês '+q.a+' ao '+q.b)));
-  return '<div class="pl-res"><p>'+(falta.length?'Com '+midia+', <b class="neg-t">faltam</b> '+lst(falta.map(x=>'<b>'+brlC(x.fat-x.proj)+'</b> no mês '+(x.i+1)))+' para a meta.'+(gr.length===1&&X.length>1?' Com a mesma mídia, '+(E?'os pedidos novos':'as vendas novas')+' se repetem todo mês'+(X.some(x=>x.rec>0.5)?' e só '+(recorrente(p)?'as mensalidades crescem':'a recompra cresce'):'')+'.':''):'<b class="pos-t">O plano bate a meta em todos os meses</b>, com '+midia+'.')+'</p>'+
+  const mais=falta.filter(x=>x.invMeta>x.inv+0.5);
+  return '<div class="pl-res'+(mais.length?' al':'')+'"><p>'+(mais.length?'<strong>'+ic('alert')+'Falta investir mais: '+lst(mais.map(x=>brl(x.invMeta-x.inv)+' no mês '+(x.i+1)))+'.</strong>':'')+(falta.length?'Com '+midia+', <b class="neg-t">faltam</b> '+lst(falta.map(x=>'<b>'+brlC(x.fat-x.proj)+'</b> no mês '+(x.i+1)))+' para a meta.'+(gr.length===1&&X.length>1?' Com a mesma mídia, '+(E?'os pedidos novos':'as vendas novas')+' se repetem todo mês'+(X.some(x=>x.rec>0.5)?' e só '+(recorrente(p)?'as mensalidades crescem':'a recompra cresce'):'')+'.':''):'<b class="pos-t">O plano bate a meta em todos os meses</b>, com '+midia+'.')+'</p>'+
     (mexe||aj?'<div>'+(mexe?'<button type="button" class="btn ghost" data-act="midiaMeta">Calcular a mídia para bater a meta</button>':'')+(aj?'<button type="button" class="lnk" data-act="midiaFixa">Desfazer ajustes de mídia</button>':'')+'</div>':'')+'</div>';
 }
 /* e-commerce: o que o investimento digitado traz de pedidos novos por mês */
